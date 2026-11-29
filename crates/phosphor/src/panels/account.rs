@@ -133,6 +133,18 @@ fn sign_in_form(ui: &mut egui::Ui, ctx: &egui::Context, a: &mut Account, f: &mut
         return;
     }
     ui.label("Optional: sign in to keep your projects and layouts in your phosphorfx.com account (free).");
+    if let Some(code) = a.browser.as_ref().map(|b| b.code.clone()) {
+        ui.label("Your browser has opened. Sign in there, then type this code into the page:");
+        ui.label(RichText::new(code).monospace().strong().size(22.0));
+        crate::ui::toolbar(ui, |ui| {
+            ui.spinner();
+            hint(ui, "Waiting for your browser…");
+            if crate::ui::small_command(ui, "Cancel").clicked() {
+                a.cancel_browser_sign_in();
+            }
+        });
+        return;
+    }
     crate::ui::field(ui, "Email", |ui| crate::ui::text_field(ui, &mut f.email, "", Some(220.0)));
     let pw = crate::ui::field(ui, "Password", |ui| crate::ui::password_field(ui, &mut f.password, "", 220.0));
     if a.need_code {
@@ -143,6 +155,9 @@ fn sign_in_form(ui: &mut egui::Ui, ctx: &egui::Context, a: &mut Account, f: &mut
         if (crate::ui::command(ui, "Sign in").clicked() || enter) && !f.email.trim().is_empty() && !f.password.is_empty() {
             a.sign_in(ctx, &f.email, &f.password, &f.code);
             f.password.clear();
+        }
+        if crate::ui::command(ui, "Sign in with your browser").on_hover_text("For a passkey, or an account made by an email link (no password)").clicked() {
+            a.sign_in_with_browser(ctx);
         }
     });
     crate::ui::toolbar(ui, |ui| {

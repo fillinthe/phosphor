@@ -104,6 +104,69 @@ enum Reply {
     DocText(DocKind, String),
     DocSaved(DocKind, String),
     Error(String),
+    /// "Sign in with your browser" was started: the code to show and what to ask with.
+    BrowserStarted(BrowserSignIn),
+    /// Not allowed in the browser yet.
+    BrowserWaiting,
+    /// It ended without a sign-in (expired, refused, the server restarted): what to say.
+    BrowserEnded(String),
+}
+
+/// A sign-in waiting to be allowed in the browser ("Sign in with your browser": passkeys, email-link accounts).
+pub struct BrowserSignIn {
+    /// The secret asked with (never shown).
+    id: String,
+    /// The short code to type into the browser page.
+    pub code: String,
+    /// The server's page for it (opened as given).
+    url: String,
+    /// Seconds it stays good for, then (egui time) when it ends and when to ask next.
+    expires: f64,
+    until: f64,
+    next: f64,
+    asking: bool,
+}
+
+/// Seconds between asks while a browser sign-in waits.
+const BROWSER_ASK_EVERY: f64 = 2.0;
+
+#[derive(Deserialize, Default)]
+struct BrowserStart {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    expires: f64,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+fn browser_started(status: u16, text: &str) -> Reply {
+    let b: BrowserStart = serde_json::from_str(text).unwrap_or_default();
+    if status >= 400 || b.id.is_empty() || b.code.is_empty() || !b.url.starts_with("https://") {
+        return Reply::BrowserEnded(b.error.unwrap_or_else(|| format!("Couldn't start the browser sign-in ({status}). Try again.")));
+    }
+    let expires = if b.expires > 0.0 { b.expires } else { 600.0 };
+    Reply::BrowserStarted(BrowserSignIn { id: b.id, code: b.code, url: b.url, expires, until: 0.0, next: 0.0, asking: false })
+}
+
+/// What an ask said: 202 = still waiting, 200 = signed in (the same reply as a password sign-in; the token is
+/// handed out once), anything else = over (a wrong code, cancelled, expired, or the server restarted and forgot it).
+fn browser_asked(status: u16, text: &str) -> Reply {
+    match status {
+        202 => Reply::BrowserWaiting,
+        200 => {
+            let a: AuthReply = serde_json::from_str(text).unwrap_or_default();
+            if a.token.is_some() && a.error.is_none() { Reply::Auth(a) } else { Reply::BrowserEnded("The browser sign-in didn't finish: try again.".into()) }
+        }
+        _ => {
+            let a: AuthReply = serde_json::from_str(text).unwrap_or_default();
+            Reply::BrowserEnded(a.error.unwrap_or_else(|| "The browser sign-in expired or was cancelled: try again.".into()))
+        }
+    }
 }
 
 /// What the app should do after `poll`.
@@ -136,6 +199,8 @@ pub struct Account {
     /// Layouts and named saves, in `DocKind` order.
     docs: [SyncedDoc; 2],
     token: String,
+    /// "Sign in with your browser" under way.
+    pub browser: Option<BrowserSignIn>,
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
 }
@@ -147,7 +212,7 @@ impl Default for Account {
         let base = web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
         let base = std::env::var("PHOSPHOR_CLOUD_URL").unwrap_or_else(|_| "https://phosphorfx.com".into());
-        let mut a = Self { base, user: None, ent: Entitlements::default(), projects: Vec::new(), storage: None, error: String::new(), told: String::new(), busy: 0, checked: false, need_code: false, started: false, docs: Default::default(), token: String::new(), tx, rx };
+        let mut a = Self { base, user: None, ent: Entitlements::default(), projects: Vec::new(), storage: None, error: String::new(), told: String::new(), busy: 0, checked: false, need_code: false, started: false, docs: Default::default(), token: String::new(), browser: None, tx, rx };
         a.token = load_token();
         a
     }
@@ -264,6 +329,42 @@ impl Account {
         self.request(ctx, "POST", "/api/auth/login", Some(body), Self::auth_reply);
     }
 
+    /// Starts "Sign in with your browser": the server gives a short code, the browser opens on its page (sign in
+    /// there any way: passkey, email link, password; then Allow) and `tick` asks until it's allowed.
+    pub fn sign_in_with_browser(&mut self, ctx: &egui::Context) {
+        self.browser = None;
+        self.error.clear();
+        #[cfg(not(target_arch = "wasm32"))]
+        let label: String = crate::control::discovery::computer_name().chars().take(80).collect();
+        #[cfg(target_arch = "wasm32")]
+        let label = String::new();
+        let body = serde_json::json!({"label": label, "app": "Phosphor"});
+        self.request(ctx, "POST", "/api/auth/device/start", Some(body), browser_started);
+    }
+
+    pub fn cancel_browser_sign_in(&mut self) {
+        self.browser = None;
+    }
+
+    /// Asks whether the browser sign-in was allowed, every couple of seconds while one waits.
+    fn ask_browser(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        let Some(b) = &mut self.browser else { return };
+        if now >= b.until {
+            self.browser = None;
+            self.error = "The browser sign-in ran out of time. Try again.".into();
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(BROWSER_ASK_EVERY));
+        if b.asking || now < b.next {
+            return;
+        }
+        b.asking = true;
+        b.next = now + BROWSER_ASK_EVERY;
+        let body = serde_json::json!({"id": b.id});
+        self.request(ctx, "POST", "/api/auth/device/poll", Some(body), browser_asked);
+    }
+
     pub fn sign_out(&mut self, ctx: &egui::Context) {
         self.request(ctx, "POST", "/api/auth/logout", Some(serde_json::json!({})), |_, _| Reply::SignedOut);
     }
@@ -325,6 +426,7 @@ impl Account {
             self.started = true;
             self.check_session(ctx);
         }
+        self.ask_browser(ctx);
         self.poll(ctx)
     }
 
@@ -335,7 +437,24 @@ impl Account {
         for r in replies {
             self.busy = self.busy.saturating_sub(1);
             match r {
+                Reply::BrowserStarted(mut b) => {
+                    let now = ctx.input(|i| i.time);
+                    b.until = now + b.expires;
+                    b.next = now + BROWSER_ASK_EVERY;
+                    ctx.open_url(egui::OpenUrl::new_tab(&b.url));
+                    self.browser = Some(b);
+                }
+                Reply::BrowserWaiting => {
+                    if let Some(b) = &mut self.browser {
+                        b.asking = false;
+                    }
+                }
+                Reply::BrowserEnded(e) => {
+                    self.browser = None;
+                    self.error = e;
+                }
                 Reply::Auth(a) => {
+                    self.browser = None;
                     self.checked = true;
                     self.need_code = a.two_factor;
                     if let Some(e) = a.error {
@@ -401,6 +520,10 @@ impl Account {
                 }
                 Reply::DocSaved(kind, id) => self.docs[kind as usize].id = Some(Some(id)),
                 Reply::Error(e) => {
+                    // (An ask that couldn't reach the server is asked again; starting one that couldn't isn't.)
+                    if let Some(b) = &mut self.browser {
+                        b.asking = false;
+                    }
                     self.checked = true;
                     self.error = e;
                 }
@@ -466,6 +589,21 @@ fn store_token(token: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_browser_sign_in_reads_what_the_server_says() {
+        let Reply::BrowserStarted(b) = browser_started(200, r#"{"code":"ABCD-EFGH","expires":600,"id":"secret","url":"https://x/api/auth/device?code=ABCD-EFGH"}"#) else { panic!("not started") };
+        assert_eq!((b.code.as_str(), b.id.as_str(), b.expires), ("ABCD-EFGH", "secret", 600.0));
+        assert!(matches!(browser_started(429, r#"{"error":"too many tries"}"#), Reply::BrowserEnded(e) if e == "too many tries"));
+        assert!(matches!(browser_started(200, "{}"), Reply::BrowserEnded(_)));
+        assert!(matches!(browser_started(200, r#"{"code":"ABCD-EFGH","id":"s","url":"file:///x"}"#), Reply::BrowserEnded(_)), "only a web page is opened");
+        assert!(matches!(browser_asked(200, "{}"), Reply::BrowserEnded(_)));
+        assert!(matches!(browser_asked(403, r#"{"error":"this account can't sign in"}"#), Reply::BrowserEnded(e) if e.contains("can't sign in")));
+        assert!(matches!(browser_asked(202, r#"{"pending":true}"#), Reply::BrowserWaiting));
+        assert!(matches!(browser_asked(410, r#"{"error":"the browser sign-in expired or was cancelled: try again"}"#), Reply::BrowserEnded(e) if e.contains("expired")));
+        let signed_in = r#"{"user":{"email":"a@b.c","role":"user"},"token":"t"}"#;
+        assert!(matches!(browser_asked(200, signed_in), Reply::Auth(a) if a.token.as_deref() == Some("t")));
+    }
 
     fn pump(a: &mut Account, ctx: &egui::Context, until: impl Fn(&Account) -> bool) -> Vec<Event> {
         let mut events = Vec::new();

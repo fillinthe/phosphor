@@ -37,6 +37,11 @@ fn computer_names() -> &'static (String, String) {
     })
 }
 
+/// This computer's name for people ("Studio Mac"): what a browser sign-in is asked to allow.
+pub fn computer_name() -> String {
+    computer_names().0.clone()
+}
+
 /// How this Phosphor shows up to others: "Phosphor on Studio Mac" (an exported show or a separate profile says
 /// so, so two on one computer don't clash), and its Bonjour host "Studio-Mac.local.".
 pub fn identity() -> (String, String) {

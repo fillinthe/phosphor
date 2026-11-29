@@ -6,6 +6,9 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 ## 0.5.28 (2026-11-29)
 
+- **Sign in with your browser.** The Account panel has a new button beside Sign in: your browser opens, you sign
+  in there any way you like (a passkey, an email link, a password), type the code Phosphor shows, and Phosphor is
+  signed in. Accounts with a passkey, or made by an email link with no password, couldn't sign in to the app before.
 - **Windows: Phosphor no longer closes when the graphics card runs short of room** for a frame of the interface
   (seen on a Radeon RX 550). That frame is skipped and the next one draws as usual.
 
