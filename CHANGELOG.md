@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.29 (2026-11-29)
+
+- **The beat detector is in sight.** A light that jumps on every kick, and the tempo Phosphor hears in the music,
+  now sit beside AUTO in the Clips tempo row and in the status line at the bottom, so you can see it has the beat
+  from any area. Click either one to open the Audio panel.
+
 ## 0.5.28 (2026-11-29)
 
 - **Sign in with your browser.** The Account panel has a new button beside Sign in: your browser opens, you sign
