@@ -254,6 +254,11 @@ pub struct Renderer {
 
     options: RendererOptions,
 
+    /// PHOSPHOR PATCH: this frame's meshes couldn't be uploaded (the graphics card gave no room to write them:
+    /// a Radeon RX 550 on Windows, 2026-11-22 to 11-29, where egui panicked and ended the app). `render` draws
+    /// nothing for such a frame; the next frame tries again.
+    meshes_missing: bool,
+
     /// Storage for resources shared with all invocations of [`CallbackTrait`]'s methods.
     ///
     /// See also [`CallbackTrait`].
@@ -462,6 +467,7 @@ impl Renderer {
             next_user_texture_id: 0,
             samplers: HashMap::default(),
             options,
+            meshes_missing: false,
             callback_resources: CallbackResources::default(),
         }
     }
@@ -490,6 +496,11 @@ impl Renderer {
         // Whether or not we need to reset the render pass because a paint callback has just
         // run.
         let mut needs_reset = true;
+
+        // PHOSPHOR PATCH: a frame whose meshes weren't uploaded draws nothing (see `meshes_missing`).
+        if self.meshes_missing {
+            return;
+        }
 
         let mut index_buffer_slices = self.index_buffer.slices.iter();
         let mut vertex_buffer_slices = self.vertex_buffer.slices.iter();
@@ -921,6 +932,8 @@ impl Renderer {
         screen_descriptor: &ScreenDescriptor,
     ) -> Vec<wgpu::CommandBuffer> {
         profiling::function_scope!();
+        // PHOSPHOR PATCH: each frame tries again; a run of skipped frames is logged once, at its start.
+        let was_missing = core::mem::replace(&mut self.meshes_missing, false);
 
         let screen_size_in_points = screen_descriptor.screen_size_in_points();
 
@@ -980,12 +993,13 @@ impl Renderer {
                 NonZeroU64::new(required_index_buffer_size).unwrap(),
             );
 
+            // PHOSPHOR PATCH: no room to write the meshes is a skipped frame, not the end of the app. The buffer is
+            // made again (a buffer the driver lost stays unusable), and the next frame tries again.
             let Some(mut index_buffer_staging) = index_buffer_staging else {
-                panic!(
-                    "Failed to create staging buffer for index data. Index count: {index_count}. Required index buffer size: {required_index_buffer_size}. Actual size {} and capacity: {} (bytes)",
-                    self.index_buffer.buffer.size(),
-                    self.index_buffer.capacity
-                );
+                if !was_missing { log::warn!("couldn't upload the interface's shapes ({required_index_buffer_size} bytes of indices): frame skipped"); }
+                self.index_buffer.buffer = create_index_buffer(device, self.index_buffer.capacity);
+                self.meshes_missing = true;
+                return Vec::new();
             };
 
             let mut index_offset = 0;
@@ -1026,12 +1040,12 @@ impl Renderer {
                 NonZeroU64::new(required_vertex_buffer_size).unwrap(),
             );
 
+            // PHOSPHOR PATCH: as for the indices above.
             let Some(mut vertex_buffer_staging) = vertex_buffer_staging else {
-                panic!(
-                    "Failed to create staging buffer for vertex data. Vertex count: {vertex_count}. Required vertex buffer size: {required_vertex_buffer_size}. Actual size {} and capacity: {} (bytes)",
-                    self.vertex_buffer.buffer.size(),
-                    self.vertex_buffer.capacity
-                );
+                if !was_missing { log::warn!("couldn't upload the interface's shapes ({required_vertex_buffer_size} bytes of vertices): frame skipped"); }
+                self.vertex_buffer.buffer = create_vertex_buffer(device, self.vertex_buffer.capacity);
+                self.meshes_missing = true;
+                return Vec::new();
             };
 
             let mut vertex_offset = 0;
