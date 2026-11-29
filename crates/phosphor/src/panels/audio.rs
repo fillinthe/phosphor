@@ -107,12 +107,9 @@ pub(crate) fn audio(ui: &mut egui::Ui, st: &mut State) {
     ui.separator();
     ui.horizontal(|ui| {
         crate::ui::heading(ui, format!("{} Beat detector", icon::HEARTBEAT));
-        let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-        let pulse = mod_inputs.audio_beat;
-        ui.painter().circle_filled(r.center(), 4.0 + 5.0 * pulse, if pulse > 0.05 { crate::theme::MAPPED } else { crate::theme::line() });
         let an = audio.analysis();
+        beat_readout(ui, &an, mod_inputs.audio_beat, *follow_audio, 18.0);
         if an.bpm > 0.0 {
-            ui.monospace(format!("{:.1} BPM", an.bpm));
             hint(ui, format!("{:.0}% steady", an.confidence * 100.0));
         } else {
             hint(ui, "listening for a beat…");
@@ -184,4 +181,24 @@ fn sound_out(ui: &mut egui::Ui, comp: &mut phosphor_engine::Composition) {
     if comp.sound_auto_level {
         help(ui, "Loud and quiet clips now play about equally loud; each layer's volume still works on top.");
     }
+}
+
+/// The beat detector at a glance, wherever it's shown (Audio panel, the tempo row, the status line): a light that
+/// jumps on every kick and the tempo it hears. `size` = the light's box. Clicked = the caller opens the Audio panel.
+pub(crate) fn beat_readout(ui: &mut egui::Ui, an: &crate::audio::AudioAnalysis, pulse: f32, following: bool, size: f32) -> egui::Response {
+    let (r, light) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
+    let lit = pulse > 0.05;
+    ui.painter().circle_filled(r.center(), size * (0.22 + 0.28 * pulse.clamp(0.0, 1.0)), if lit { crate::theme::MAPPED } else { crate::theme::line() });
+    if an.bpm <= 0.0 {
+        return light.on_hover_text("Beat detector: listening for a beat in the sound (choose what it hears in the Audio panel)");
+    }
+    let words = egui::RichText::new(format!("{:.1} BPM", an.bpm)).monospace();
+    let words = if size < 16.0 { words.small() } else { words };
+    let r = ui.add(egui::Label::new(words).sense(Sense::click())) | light;
+    let steady = format!("{:.0}% steady", an.confidence * 100.0);
+    r.on_hover_text(if following {
+        format!("Beat detector: the music is at {:.1} BPM ({steady}). Phosphor's tempo and beat follow it, so On beat / On bar launches land on the kick.", an.bpm)
+    } else {
+        format!("Beat detector: the music is at {:.1} BPM ({steady}). AUTO is off, so Phosphor keeps its own tempo.", an.bpm)
+    })
 }

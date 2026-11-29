@@ -169,14 +169,15 @@ pub(crate) fn transport_bar(ui: &mut egui::Ui, st: &mut State) {
                 st.link = on.then(|| crate::link::LinkSync::new(st.clock.bpm));
             }
         }
-        let auto = toggle(ui, &mut st.clock.follow_audio, "AUTO").on_hover_text("Follow the audio beat detector (tempo and beat)");
+        let auto = toggle(ui, &mut st.clock.follow_audio, label(icon::HEARTBEAT, "AUTO")).on_hover_text("Follow the beat detector: Phosphor hears the music's tempo and where its beat is, and keeps time with it by itself");
         if auto.changed() && st.clock.follow_audio {
             // AUTO on again: the music decides where beat one is again (after a Resync).
             st.clock.bar_by_hand = false;
         }
         map_menu(ui, &auto, ControlTarget::App(phosphor_engine::AppControl::FollowAudio));
-        if st.mod_inputs.audio_beat > 0.05 {
-            ui.painter().circle_filled(auto.rect.right_top() + egui::vec2(-2.0, 2.0), 2.0 + 3.0 * st.mod_inputs.audio_beat, crate::theme::MAPPED);
+        // What the detector hears, beside its switch: a light on every kick and the tempo.
+        if st.audio.is_open_or_clips() && super::audio::beat_readout(ui, &st.audio.analysis(), st.mod_inputs.audio_beat, st.clock.follow_audio, 16.0).clicked() {
+            st.open_tab = Some(super::Tab::Audio);
         }
         ui.separator();
         launch_controls(ui, &mut st.comp);

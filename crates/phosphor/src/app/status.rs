@@ -93,6 +93,13 @@ impl PhosphorApp {
                         open_tab = Some(crate::panels::Tab::Audio);
                     }
                 }
+                // The beat detector: a light on every kick and the tempo it hears, in sight from every area.
+                if st.audio.is_open_or_clips() {
+                    let an = st.audio.analysis();
+                    if an.bpm > 0.0 && crate::panels::beat_readout(ui, &an, st.mod_inputs.audio_beat, st.clock.follow_audio, 12.0).clicked() {
+                        open_tab = Some(crate::panels::Tab::Audio);
+                    }
+                }
                 // Controllers.
                 let fresh = |t: web_time::Instant| t.elapsed().as_secs_f32() < 1.5;
                 let (midi, osc) = {
