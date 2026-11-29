@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.28 (2026-11-29)
+
+- **Windows: Phosphor no longer closes when the graphics card runs short of room** for a frame of the interface
+  (seen on a Radeon RX 550). That frame is skipped and the next one draws as usual.
+
 ## 0.5.27 (2026-11-28)
 
 - **Mac: Phosphor no longer freezes waiting for the screen.** When macOS stopped handing a window its next picture,
