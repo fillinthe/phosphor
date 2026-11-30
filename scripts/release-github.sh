@@ -24,6 +24,8 @@ if [ "${ALLOW_FAILED_BUILDS:-}" != 1 ]; then
       STATE=""
       [ -n "$RUN" ] && STATE=$(gh run view "$RUN" -R fillinthe/phosphor --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null)
       case "$STATE" in
+        # (It finished well between the two looks: the next turn of the loop sees it.)
+        "completed success") continue ;;
         "completed "*) echo "The $w build of this code failed (run $RUN): fix it, push, then release again." >&2; exit 1 ;;
       esac
       if [ "$waited" -ge 120 ]; then echo "The $w build of this code hasn't finished after two hours${RUN:+ (run $RUN)}." >&2; exit 1; fi
