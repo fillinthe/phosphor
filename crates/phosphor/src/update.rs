@@ -361,6 +361,13 @@ fn count_update(to: &str) {
 
 impl Updater {
 
+    /// Bench (`--quick updateready`): the window as it is once a new version is in place, for pictures.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn show_ready(&mut self) {
+        self.status = Status::Ready(PathBuf::from("/Applications/Phosphor.app"));
+        self.window = true;
+    }
+
     pub fn progress(&self) -> String {
         self.progress.lock().unwrap().clone()
     }
@@ -375,11 +382,13 @@ impl Updater {
             Status::InstallFailed(r, _) if r.version != self.skipped => Some(format!("{} Download {}", icon::DOWNLOAD_SIMPLE, r.version)),
             _ => text,
         };
+        // (Neutral while there's only news, not the accent: green means on / playing / go. Installed and waiting
+        // for a relaunch IS a go, and was hard to tell from the news; owner 2026-11-30.)
+        let fill = if matches!(self.status, Status::Ready(_)) { crate::theme::accent() } else { crate::theme::ON_PICTURE };
         if let Some(text) = text
             && ui
-                // (Neutral, not the accent: green means on / playing / go, and an update is none of those.)
-                .add(crate::ui::callout(text, crate::theme::ON_PICTURE))
-                .on_hover_text("A new Phosphor is out: click to see what's new and install it")
+                .add(crate::ui::callout(text, fill))
+                .on_hover_text(if matches!(self.status, Status::Ready(_)) { "The new Phosphor is installed: click to relaunch into it" } else { "A new Phosphor is out: click to see what's new and install it" })
                 .clicked()
         {
             self.window = true;
@@ -658,7 +667,7 @@ const MANUAL_STEPS: &[&str] = if cfg!(windows) {
 /// The Update window (Help › Check for Updates, or the top bar button).
 pub fn update_window(ctx: &egui::Context, up: &mut Updater) {
     let (mut open, mut detached) = (up.window, up.detached);
-    crate::ui::tool_window(ctx, &format!("{} Update Phosphor", icon::ARROW_CIRCLE_UP), &mut open, &mut detached, 440.0, |ui| {
+    crate::ui::tool_window_placed(ctx, &format!("{} Update Phosphor", icon::ARROW_CIRCLE_UP), &mut open, &mut detached, 440.0, true, |ui| {
         ui.label(format!("You have Phosphor {}.", env!("CARGO_PKG_VERSION")));
         crate::ui::toggle(ui, &mut up.auto, "Install updates by themselves").on_hover_text("Phosphor checks when it opens and every hour; a new version downloads and installs in the background, and opens when you relaunch");
         #[cfg(not(target_arch = "wasm32"))]
@@ -715,9 +724,13 @@ pub fn update_window(ctx: &egui::Context, up: &mut Updater) {
                 });
             }
             Status::Ready(path) => {
-                ui.colored_label(crate::theme::accent(), "The new Phosphor is installed. Relaunch to start using it.");
+                // Ready is the one moment this window asks for something: said as a badge and one big button.
+                crate::ui::toolbar(ui, |ui| {
+                    crate::ui::state_badge(ui, format!("{} READY", icon::CHECK_CIRCLE), crate::theme::accent());
+                    ui.label(egui::RichText::new("The new Phosphor is installed.").strong());
+                });
                 #[cfg(not(target_arch = "wasm32"))]
-                if crate::ui::command(ui, format!("{} Relaunch now", icon::ARROW_CLOCKWISE)).clicked() {
+                if crate::ui::big_action_button(ui, crate::ui::Act::Go, format!("{} Relaunch now", icon::ARROW_CLOCKWISE)).on_hover_text("Closes Phosphor and opens the new version (the show stops for a few seconds)").clicked() {
                     relaunch(ctx, &path);
                 }
                 #[cfg(target_arch = "wasm32")]

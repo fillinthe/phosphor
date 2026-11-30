@@ -363,6 +363,13 @@ impl PhosphorApp {
     pub(crate) fn bench_quick(&mut self, ctx: &egui::Context, names: &str, now: f64) {
         use super::Quick as Q;
         for name in names.split(',').filter(|n| !n.is_empty()) {
+            #[cfg(not(target_arch = "wasm32"))]
+            if name == "updateready" {
+                // The Update window and the top bar's button as they are once the new version is installed.
+                self.state.updater.show_ready();
+                println!("QUICK updateready: window open");
+                continue;
+            }
             if name == "update" {
                 // Updater end to end against PHOSPHOR_UPDATE_URL: check, install, print UPDATE_READY.
                 self.state.updater.test = true;
