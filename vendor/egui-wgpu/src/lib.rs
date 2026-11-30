@@ -37,6 +37,10 @@ pub mod capture;
 #[cfg(feature = "winit")]
 pub mod winit;
 
+// PHOSPHOR PATCH: a window's picture asked for on a thread of its own (used by `winit`).
+#[cfg(feature = "winit")]
+mod picture_fetch;
+
 use std::sync::Arc;
 
 use epaint::mutex::RwLock;

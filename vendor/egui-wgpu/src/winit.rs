@@ -3,6 +3,7 @@
 #![expect(clippy::unwrap_used)] // TODO(emilk): avoid unwraps
 #![expect(unsafe_code)]
 
+use crate::picture_fetch::{Fetched, Fetcher, LateAnswer};
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
 use crate::{
     RendererOptions,
@@ -20,6 +21,10 @@ pub static PRESENT_MODE_FOR: std::sync::OnceLock<fn(egui::ViewportId) -> Option<
 
 /// PHOSPHOR PATCH: called right after egui presents a window's frame (Phosphor's bench times the output windows).
 pub static PRESENTED: std::sync::OnceLock<fn(egui::ViewportId)> = std::sync::OnceLock::new();
+
+/// PHOSPHOR PATCH: called after egui asked a window's surface for its picture: how long the screen took, and whether
+/// one came (Phosphor's bench reports the waits per window).
+pub static PICTURE_WAITED: std::sync::OnceLock<fn(egui::ViewportId, std::time::Duration, bool)> = std::sync::OnceLock::new();
 
 /// PHOSPHOR PATCH: a window's surface, shared so the app can present that window itself from another thread
 /// (Phosphor's render thread draws the output windows there, so a slow interface frame never holds a projector up).
@@ -77,6 +82,11 @@ impl SharedSurface {
     pub fn size(&self) -> (u32, u32) {
         let v = self.size.load(std::sync::atomic::Ordering::Acquire);
         ((v >> 32) as u32, v as u32)
+    }
+
+    /// The window's surface (Phosphor's bench reaches its Metal layer through it).
+    pub fn surface(&self) -> &wgpu::Surface<'static> {
+        &self.surface
     }
 
     /// The app presents this window from now on (`true`), or egui paints it again (`false`).
@@ -179,10 +189,63 @@ const NO_PICTURE: std::time::Duration = std::time::Duration::from_millis(900);
 /// report shows when the screen, not Phosphor, is what's slow.
 const SLOW_PICTURE: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// PHOSPHOR PATCH (macOS): how long a paint waits for a window's picture, asked on that window's own thread
+/// (`picture_fetch`), before it leaves the window out of this frame. Longer than one refresh of the slowest screen
+/// a show uses (24 Hz: 42 ms), so a window paced by its screen's refresh waits for it as before; far shorter than the
+/// screen's own limit (a second), which one slow screen made every window and the show wait, frame after frame.
+const PICTURE_BUDGET: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// PHOSPHOR PATCH: the wait for a window whose last picture came late: long enough for a picture the screen has
+/// free (the thread wakes and gets it in well under a millisecond), so a screen that keeps holding its pictures costs
+/// the painting thread next to nothing each time it's asked again. The first picture that comes in time puts the
+/// window back on `PICTURE_BUDGET`.
+const PICTURE_PROBE: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// PHOSPHOR PATCH: a window left out of a frame because its picture thread still waits is painted again after about
+/// a frame (not sooner: each paint runs the window's interface, and the wait can last a second).
+const PICTURE_RETRY: std::time::Duration = std::time::Duration::from_millis(16);
+
+/// PHOSPHOR PATCH: what a window's picture thread held (its surface, which keeps the window), handed back as the
+/// thread ends and let go on the main thread at the next paint: winit wants its windows closed there.
+static GIVEN_BACK: std::sync::Mutex<Vec<Box<dyn Send>>> = std::sync::Mutex::new(Vec::new());
+
+/// PHOSPHOR PATCH: a window's picture thread, asking its surface (see `picture_fetch`). Only on Metal, where the
+/// screen can keep a window's pictures for up to a second and asking from any thread is allowed (OpenGL ties a
+/// window to its context's thread). `PHOSPHOR_PICTURE_WAIT=main` asks on the main thread as before (comparisons).
+fn picture_thread(surface: &Arc<SharedSurface>, render_state: &RenderState) -> Option<Fetcher<wgpu::CurrentSurfaceTexture>> {
+    if render_state.adapter.get_info().backend != wgpu::Backend::Metal || std::env::var("PHOSPHOR_PICTURE_WAIT").is_ok_and(|v| v == "main") {
+        return None;
+    }
+    let shared = Arc::clone(surface);
+    let device = render_state.device.clone();
+    let ask = move || {
+        let _held = shared.hold();
+        if shared.app_presents() {
+            return None;
+        }
+        // Error scopes are per thread: a refusal is caught here, not by the device's handler for uncaught ones.
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let start = web_time::Instant::now();
+        let frame = shared.surface.get_current_texture();
+        let waited = start.elapsed();
+        let mut popped = std::pin::pin!(scope.pop());
+        if let std::task::Poll::Ready(Some(e)) = std::future::Future::poll(popped.as_mut(), &mut std::task::Context::from_waker(std::task::Waker::noop())) {
+            log::warn!("asking a window for its picture failed: {}", e.to_string().split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+        Some((frame, waited))
+    };
+    let came = |frame: &wgpu::CurrentSurfaceTexture| matches!(frame, wgpu::CurrentSurfaceTexture::Success(_) | wgpu::CurrentSurfaceTexture::Suboptimal(_));
+    Fetcher::start("window picture", ask, came, |ask| {
+        GIVEN_BACK.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(Box::new(ask));
+    })
+}
+
 /// PHOSPHOR PATCH: one window's pictures left out after the screen didn't give one: its interface still runs and its
 /// textures still upload, only no picture is asked for until `until`; 2 s after the first miss, doubling to 30 s while
 /// the misses go on, and cleared by the first picture that comes. (0.5.25 had this in eframe for direct paints only,
-/// timed from the whole paint: a wait that never ended never got there.)
+/// timed from the whole paint: a wait that never ended never got there.) Enforced only for windows asked on the
+/// painting thread (no picture thread: not Metal, or `PHOSPHOR_PICTURE_WAIT=main`); for the others it only says
+/// when a stretch of misses starts, for the log.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct NoPicture {
     until: Option<web_time::Instant>,
@@ -236,6 +299,27 @@ struct SurfaceState {
     // last logged.
     no_picture: NoPicture,
     slow_logged: Option<web_time::Instant>,
+    // PHOSPHOR PATCH: the thread that asks for this window's pictures (None = asked on the painting thread), and
+    // whether its last picture came after the paint stopped waiting (`PICTURE_PROBE`).
+    fetcher: Option<Fetcher<wgpu::CurrentSurfaceTexture>>,
+    picture_late: bool,
+}
+
+impl SurfaceState {
+    /// PHOSPHOR PATCH: the screen took `waited` to answer this window, with a picture or not (`came`): logged when
+    /// slow, and a picture that didn't come leaves the window out a while (`NoPicture`).
+    fn screen_answered(&mut self, waited: std::time::Duration, came: bool) {
+        if let Some(note) = PICTURE_WAITED.get() {
+            note(self.viewport_id, waited, came);
+        }
+        let now = web_time::Instant::now();
+        if self.no_picture.asked(now, waited, came) {
+            log::warn!("a window's picture didn't come ({} ms): its drawing is left out while that lasts", waited.as_millis());
+        } else if waited >= SLOW_PICTURE && self.slow_logged.is_none_or(|t| now.duration_since(t).as_secs() >= 10) {
+            self.slow_logged = Some(now);
+            log::warn!("a window waited {} ms for its picture from the screen", waited.as_millis());
+        }
+    }
 }
 
 /// PHOSPHOR PATCH: the present mode `PRESENT_MODE_FOR` asks for this window (None = the configured one).
@@ -323,9 +407,10 @@ impl Painter {
     ) {
         let shared = Arc::clone(&surface_state.surface);
         shared.set_size(surface_state.width, surface_state.height);
-        // Not while the app presents it, nor while the app's thread holds it (it may be waiting for a picture):
-        // configured at the next paint instead.
-        let held = if shared.app_presents() { None } else { shared.try_hold() };
+        // Not while the app presents it, nor while the app's thread holds it (it may be waiting for a picture), nor
+        // while this window's picture thread has an ask out: configured at the next paint instead.
+        let asking = surface_state.fetcher.as_ref().is_some_and(Fetcher::busy);
+        let held = if shared.app_presents() || asking { None } else { shared.try_hold() };
         let Some(_held) = held else {
             surface_state.needs_reconfigure = true;
             return;
@@ -382,6 +467,15 @@ impl Painter {
 
         if let Some(desired_maximum_frame_latency) = desired_maximum_frame_latency {
             surf_config.desired_maximum_frame_latency = desired_maximum_frame_latency;
+        }
+
+        // Resizing presents with the Core Animation transaction (no jitter), never for a window the app presents
+        // from its own thread (see `SharedSurface::app_configured`). PHOSPHOR PATCH: set here, holding the surface's
+        // lock (see `on_window_resize_state_change`).
+        #[cfg(all(target_os = "macos", feature = "macos-window-resize-jitter-fix"))]
+        // SAFETY: `as_hal::<Metal>()` is None unless this surface is a Metal one.
+        if let Some(hal) = unsafe { surface_state.surface.surface.as_hal::<wgpu::hal::api::Metal>() } {
+            hal.render_layer().lock().setPresentsWithTransaction(surface_state.resizing && !surface_state.surface.app_presents());
         }
 
         // PHOSPHOR PATCH: configure inside an error scope, so a refusal is known here (and logged whole) instead
@@ -549,9 +643,10 @@ impl Painter {
                 wgpu::CompositeAlphaMode::Auto
             }
         };
-        // PHOSPHOR PATCH: shared with the app (`shared_surface`).
+        // PHOSPHOR PATCH: shared with the app (`shared_surface`), and its pictures asked for on a thread of its own.
         let surface = Arc::new(SharedSurface::new(surface, width, height));
         register_shared(viewport_id, &surface);
+        let fetcher = self.render_state.as_ref().and_then(|rs| picture_thread(&surface, rs));
         self.surfaces.insert(
             viewport_id,
             SurfaceState {
@@ -568,6 +663,8 @@ impl Painter {
                 present_mode_asked: None,
                 no_picture: NoPicture::default(),
                 slow_logged: None,
+                fetcher,
+                picture_late: false,
             },
         );
         let Some(width) = NonZeroU32::new(width) else {
@@ -699,22 +796,12 @@ impl Painter {
         {
             // SAFETY: `as_hal::<Metal>()` returns `None` unless this surface is backed by wgpu's
             // Metal backend.
-            // PHOSPHOR PATCH: the shared surface (the app may be presenting this window).
-            let shared = Arc::clone(&state.surface);
-            unsafe {
-                if let (Some(render_state), Some(hal_surface)) = (
-                    self.render_state.as_ref(),
-                    shared.surface.as_hal::<wgpu::hal::api::Metal>(),
-                ) {
-                    // PHOSPHOR PATCH: never for a window the app presents from its own thread (see
-                    // `SharedSurface::app_configured`).
-                    hal_surface
-                        .render_layer()
-                        .lock()
-                        .setPresentsWithTransaction(resizing && !shared.app_presents());
-
-                    Self::configure_surface(state, render_state, &self.config.surface);
-                }
+            let metal = unsafe { state.surface.surface.as_hal::<wgpu::hal::api::Metal>() }.is_some();
+            // PHOSPHOR PATCH: the layer presents with the transaction while resizing; that's set where the surface
+            // is configured, holding its lock (`configure_held`), never here: Metal holds the layer's own lock for
+            // the whole wait for a picture, and the window's picture thread may be in one (up to a second).
+            if let (true, Some(render_state)) = (metal, self.render_state.as_ref()) {
+                Self::configure_surface(state, render_state, &self.config.surface);
             }
         }
     }
@@ -783,6 +870,9 @@ impl Painter {
 
         let capture = !capture_data.is_empty();
         let mut vsync_sec = 0.0;
+
+        // PHOSPHOR PATCH: what ended picture threads held, let go here on the main thread (see `GIVEN_BACK`).
+        drop(std::mem::take(&mut *GIVEN_BACK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)));
 
         // If the previous frame produced `CurrentSurfaceTexture::Lost`, the action match
         // below set `needs_recreate`. Recreate the surface now, before re-borrowing
@@ -867,8 +957,25 @@ impl Painter {
             render_queue_guard.commands_submitted = true;
             return vsync_sec;
         }
+        // PHOSPHOR PATCH: an answer this window's picture thread got after the last paint stopped waiting: how long
+        // the screen really took (the log and `NoPicture` go by it).
+        if let Some(LateAnswer { waited, came }) = surface_state.fetcher.as_ref().and_then(Fetcher::take_late) {
+            surface_state.screen_answered(waited, came);
+        }
+        // PHOSPHOR PATCH: that thread still waits for the screen: this window is left out of this frame, without
+        // waiting again (the other windows and the show go on), and its surface is left alone meanwhile.
+        if surface_state.fetcher.as_ref().is_some_and(Fetcher::busy) {
+            Self::without_picture(render_state, encoder, user_cmd_bufs, textures_delta);
+            render_queue_guard.commands_submitted = true;
+            self.context.request_repaint_after_for(PICTURE_RETRY, viewport_id);
+            return vsync_sec;
+        }
         // PHOSPHOR PATCH: the screen didn't give this window a picture lately (`NoPicture`): none asked for until then.
-        if let Some(left) = surface_state.no_picture.left(web_time::Instant::now()) {
+        // Not for a window with a picture thread: a wait there costs this thread one budget at most, so it keeps
+        // asking and the window is back as soon as the screen is (a held-off window stayed frozen up to 30 s after).
+        if surface_state.fetcher.is_none()
+            && let Some(left) = surface_state.no_picture.left(web_time::Instant::now())
+        {
             Self::without_picture(render_state, encoder, user_cmd_bufs, textures_delta);
             render_queue_guard.commands_submitted = true;
             self.context.request_repaint_after_for(left, viewport_id);
@@ -877,7 +984,7 @@ impl Painter {
         // Held until the frame is presented; the app configured the surface last: configured again here first.
         // PHOSPHOR PATCH: never waited for: the app's thread holds it while it waits for a picture of its own (up to a
         // second), and the main thread waiting behind it would freeze the interface. Tried again in a moment.
-        let Some(_held) = shared.try_hold() else {
+        let Some(held) = shared.try_hold() else {
             Self::without_picture(render_state, encoder, user_cmd_bufs, textures_delta);
             render_queue_guard.commands_submitted = true;
             self.context.request_repaint_after_for(std::time::Duration::from_millis(5), viewport_id);
@@ -910,27 +1017,49 @@ impl Painter {
             }
         }
 
+        // PHOSPHOR PATCH: the surface's lock is held from here until the frame is presented, except while this
+        // window's picture thread asks for the picture (it holds the lock for that itself, then hands the picture
+        // over: nobody else touches a surface the app doesn't present).
+        let mut held = Some(held);
         let output_frame = {
             profiling::scope!("get_current_texture");
             // This is what vsync-waiting happens on my Mac.
             let start = web_time::Instant::now();
-            let output_frame = shared.surface.get_current_texture();
-            let waited = start.elapsed();
-            vsync_sec += waited.as_secs_f32();
-            // PHOSPHOR PATCH: a wait the screen made long is logged, and one that got no picture leaves this window's
-            // pictures out a while (`NoPicture`).
-            let came = matches!(output_frame, wgpu::CurrentSurfaceTexture::Success(_) | wgpu::CurrentSurfaceTexture::Suboptimal(_));
-            let now = web_time::Instant::now();
-            if surface_state.no_picture.asked(now, waited, came) {
-                log::warn!(
-                    "a window's picture didn't come ({} ms): its drawing is left out while that lasts",
-                    waited.as_millis()
-                );
-            } else if waited >= SLOW_PICTURE && surface_state.slow_logged.is_none_or(|t| now.duration_since(t).as_secs() >= 10) {
-                surface_state.slow_logged = Some(now);
-                log::warn!("a window waited {} ms for its picture from the screen", waited.as_millis());
+            let asked = match surface_state.fetcher.as_ref() {
+                None => {
+                    let frame = shared.surface.get_current_texture();
+                    Fetched::Answer(frame, start.elapsed())
+                }
+                Some(fetcher) => {
+                    held = None;
+                    let budget = if surface_state.picture_late { PICTURE_PROBE } else { PICTURE_BUDGET };
+                    let asked = fetcher.fetch(budget);
+                    surface_state.picture_late = matches!(asked, Fetched::Late);
+                    asked
+                }
+            };
+            vsync_sec += start.elapsed().as_secs_f32();
+            match asked {
+                Fetched::Answer(frame, waited) => {
+                    // PHOSPHOR PATCH: a wait the screen made long is logged, and one that got no picture leaves this
+                    // window's pictures out a while (`NoPicture`).
+                    let came = matches!(frame, wgpu::CurrentSurfaceTexture::Success(_) | wgpu::CurrentSurfaceTexture::Suboptimal(_));
+                    surface_state.screen_answered(waited, came);
+                    frame
+                }
+                // PHOSPHOR PATCH: no picture within the budget (the thread keeps waiting, and gives a late one back
+                // unused), or nothing to ask: this window is left out of this frame.
+                Fetched::Late | Fetched::Skipped | Fetched::Dead => {
+                    if matches!(asked, Fetched::Dead) {
+                        log::warn!("a window's picture thread stopped: its pictures are asked for on the painting thread");
+                        surface_state.fetcher = None;
+                    }
+                    Self::without_picture(render_state, encoder, user_cmd_bufs, textures_delta);
+                    render_queue_guard.commands_submitted = true;
+                    self.context.request_repaint_after_for(PICTURE_RETRY, viewport_id);
+                    return vsync_sec;
+                }
             }
-            output_frame
         };
 
         let output_frame = match output_frame {
@@ -942,7 +1071,13 @@ impl Painter {
             other => {
                 match (*self.config.on_surface_status)(&other) {
                     SurfaceErrorAction::Reconfigure => {
-                        Self::configure_held(surface_state, render_state, &self.config.surface);
+                        // PHOSPHOR PATCH: holding the surface's lock (the picture thread let it go when it answered).
+                        let again = if held.is_none() { shared.try_hold() } else { None };
+                        if held.is_some() || again.is_some() {
+                            Self::configure_held(surface_state, render_state, &self.config.surface);
+                        } else {
+                            surface_state.needs_reconfigure = true;
+                        }
                         self.context.request_repaint_of(viewport_id);
                     }
                     SurfaceErrorAction::RecreateSurface => {

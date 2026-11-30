@@ -1256,6 +1256,8 @@ struct BenchRun {
     tile_outputs: bool,
     /// `--flip-render-thread`: when the setting was last turned over.
     flipped_at: f64,
+    /// `--hold-pictures`: when the screen last started keeping an output's pictures.
+    held_at: f64,
 }
 
 /// What a Listen in the Mappings editor is for.

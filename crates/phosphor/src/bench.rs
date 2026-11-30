@@ -106,6 +106,10 @@ pub struct BenchConfig {
     /// `--flip-render-thread SECS`: the Render thread setting turned over every SECS seconds (the outputs handed to the
     /// thread and back, live).
     pub flip_render_thread: Option<f64>,
+    /// `--hold-pictures MS[@EVERY]`: the screen keeps the first output window's pictures for MS milliseconds every
+    /// EVERY seconds (default 1), from a second in (macOS: `present::hold_pictures`), to see what the other windows
+    /// and the show do meanwhile (OUTPUT_FRAMES and PICTURE_WAITS lines).
+    pub hold_pictures: Option<(f64, f64)>,
 }
 
 /// `--ui-stall` value: "200" or "200@1.5" → (milliseconds, every seconds).
@@ -180,6 +184,7 @@ impl BenchConfig {
                 ("--snapshot", Some(v)) => cfg.snapshot = Some(v),
                 ("--rate", Some(v)) => cfg.rate = Some(v),
                 ("--ui-stall", Some(v)) => cfg.ui_stall = parse_stall(&v),
+                ("--hold-pictures", Some(v)) => cfg.hold_pictures = parse_stall(&v),
                 ("--flip-render-thread", Some(v)) => cfg.flip_render_thread = v.parse().ok().filter(|s: &f64| *s > 0.0),
                 ("--stream", Some(v)) => cfg.stream = Some(v),
                 ("--stream2", Some(v)) => cfg.stream2 = Some(v),

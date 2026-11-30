@@ -23,6 +23,7 @@ const CONTROL: u64 = u64::MAX;
 pub fn install() {
     let _ = eframe::egui_wgpu::winit::PRESENT_MODE_FOR.set(mode_for);
     let _ = eframe::egui_wgpu::winit::PRESENTED.set(note);
+    let _ = eframe::egui_wgpu::winit::PICTURE_WAITED.set(note_wait);
     if std::env::var("PHOSPHOR_PRESENT").is_ok_and(|v| v == "free") {
         ON.store(true, Ordering::Relaxed);
     }
@@ -39,10 +40,13 @@ pub fn set(on: bool, pacing: Option<ViewportId>) {
 /// Bench: when each window showed a new frame, by viewport id (`start_log` / `take_log`). Off (nothing kept) otherwise.
 static LOGGING: AtomicBool = AtomicBool::new(false);
 static LOG: Mutex<Option<(web_time::Instant, HashMap<u64, Vec<f64>>)>> = Mutex::new(None);
+/// Bench: each window's waits for its picture from the screen (ms; negative = none came), while `LOGGING`.
+static WAITS: Mutex<Option<HashMap<u64, Vec<f64>>>> = Mutex::new(None);
 
 /// Starts keeping present times (the bench, once the show has settled).
 pub fn start_log() {
     *LOG.lock().unwrap_or_else(PoisonError::into_inner) = Some((web_time::Instant::now(), HashMap::new()));
+    *WAITS.lock().unwrap_or_else(PoisonError::into_inner) = Some(HashMap::new());
     LOGGING.store(true, Ordering::Release);
 }
 
@@ -58,6 +62,63 @@ fn note_key(key: u64) {
     if let Some((start, times)) = LOG.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         times.entry(key).or_default().push(start.elapsed().as_secs_f64());
     }
+}
+
+/// A window asked the screen for its picture and waited `waited` (bench timing, as `note`).
+fn note_wait(id: ViewportId, waited: std::time::Duration, came: bool) {
+    if !LOGGING.load(Ordering::Acquire) {
+        return;
+    }
+    if let Some(waits) = WAITS.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        let ms = waited.as_secs_f64() * 1000.0;
+        waits.entry(id.0.value()).or_default().push(if came { ms } else { -ms });
+    }
+}
+
+/// The waits for pictures kept since `start_log` (ms, negative = none came), by viewport id value.
+pub fn take_waits() -> HashMap<u64, Vec<f64>> {
+    WAITS.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_default()
+}
+
+/// Waits for pictures (ms, negative = none came): (median, 99th percentile, longest, how many, how many over 100 ms,
+/// how many got none). None without any.
+pub fn wait_summary(waits: &[f64]) -> Option<(f64, f64, f64, usize, usize, usize)> {
+    let mut ms: Vec<f64> = waits.iter().map(|w| w.abs()).collect();
+    if ms.is_empty() {
+        return None;
+    }
+    ms.sort_by(f64::total_cmp);
+    let at = |q: f64| ms[((ms.len() - 1) as f64 * q).round() as usize];
+    let long = ms.iter().filter(|w| **w > 100.0).count();
+    let none = waits.iter().filter(|w| **w < 0.0).count();
+    Some((at(0.5), at(0.99), ms[ms.len() - 1], ms.len(), long, none))
+}
+
+/// Bench (`--hold-pictures`): the screen keeps one window's pictures for `ms` milliseconds, the way macOS does when
+/// its compositor falls behind (reports 2026-11-29: "a window waited 705 ms for its picture"). A thread of its own
+/// takes every picture the window's layer has free and gives them back after `ms`; meanwhile asking that window for a
+/// picture waits, as it does when the screen holds them. Returns at once.
+#[cfg(target_os = "macos")]
+pub fn hold_pictures(id: ViewportId, ms: f64) {
+    let Some(shared) = eframe::egui_wgpu::winit::shared_surface(id) else { return };
+    // SAFETY: `as_hal::<Metal>()` is None unless the surface is a Metal one.
+    let Some(layer) = (unsafe { shared.surface().as_hal::<eframe::wgpu::hal::api::Metal>() }).map(|hal| hal.render_layer().lock().clone()) else { return };
+    drop(shared);
+    struct Layer<T>(T);
+    // SAFETY: CAMetalLayer's nextDrawable may be called from any thread (Metal's documentation); the layer is only
+    // retained and released here otherwise.
+    unsafe impl<T> Send for Layer<T> {}
+    let layer = Layer(layer);
+    std::thread::spawn(move || {
+        let layer = layer;
+        let start = web_time::Instant::now();
+        // Every picture but the one on the screen (that one is only let go when a newer one is shown).
+        let held: Vec<_> = (1..layer.0.maximumDrawableCount()).map_while(|_| layer.0.nextDrawable()).collect();
+        let took = start.elapsed();
+        std::thread::sleep(std::time::Duration::from_secs_f64(ms / 1000.0).saturating_sub(took));
+        println!("HOLD_PICTURES held={} for_ms={:.0}", held.len(), start.elapsed().as_secs_f64() * 1000.0);
+        drop(held);
+    });
 }
 
 /// The key `take_log` gives the engine's frames under (each frame drawn, wherever it was drawn).

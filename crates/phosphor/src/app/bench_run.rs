@@ -40,7 +40,7 @@ impl PhosphorApp {
         {
             if !run.timing_outputs && now - started >= 1.0 {
                 crate::present::start_log();
-                (run.timing_outputs, run.stalled_at, run.flipped_at) = (true, now, now);
+                (run.timing_outputs, run.stalled_at, run.flipped_at, run.held_at) = (true, now, now, now);
             }
             if let Some(every) = run.cfg.flip_render_thread
                 && run.timing_outputs
@@ -50,6 +50,16 @@ impl PhosphorApp {
                 run.flipped_at = now;
                 self.state.render_thread = !self.state.render_thread;
                 println!("RENDER_THREAD_FLIP on={} at={:.1}", self.state.render_thread, now - started);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some((ms, every)) = run.cfg.hold_pictures
+                && run.timing_outputs
+                && now - run.held_at >= every
+                && now - started < run.cfg.seconds
+                && let Some(first) = self.state.comp.outputs.iter().find(|o| o.enabled)
+            {
+                run.held_at = now;
+                crate::present::hold_pictures(super::outputs::output_viewport(first.id), ms);
             }
             if let Some((ms, every)) = run.cfg.ui_stall
                 && run.timing_outputs
@@ -1377,7 +1387,15 @@ fn print_output_frames(st: &State, thread: bool, stall: Option<(f64, f64)>) {
     println!("OUTPUT_FRAMES thread={thread} stall={stall} movie frames shown: {}", st.core.lock().media.flow.movies);
     let mut open: Vec<(u64, String)> = st.output.lock().unwrap().iter().filter(|(_, o)| o.open).map(|(id, o)| (*id, o.name.clone())).collect();
     open.sort();
+    let waits = crate::present::take_waits();
+    let wait_line = |what: &str, key: u64| match waits.get(&key).and_then(|w| crate::present::wait_summary(w)) {
+        Some((p50, p99, max, n, long, none)) => println!("PICTURE_WAITS {what}: asked={n} p50_ms={p50:.2} p99_ms={p99:.2} max_ms={max:.2} over_100ms={long} none_came={none}"),
+        None => println!("PICTURE_WAITS {what}: never asked"),
+    };
+    wait_line("control window", eframe::egui::ViewportId::ROOT.0.value());
     for (id, name) in open {
-        line(&format!("output {name:?}"), log.get(&super::outputs::output_viewport(id).0.value()));
+        let key = super::outputs::output_viewport(id).0.value();
+        line(&format!("output {name:?}"), log.get(&key));
+        wait_line(&format!("output {name:?}"), key);
     }
 }
