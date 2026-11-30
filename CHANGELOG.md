@@ -4,6 +4,15 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.31 (2026-11-30)
+
+- **Mac: Phosphor no longer freezes when a screen is slow to answer.** When macOS kept a window waiting for its
+  next picture (a display waking, a file window opening, several outputs on external screens), the whole app waited
+  with it: the window stopped answering, the pointer turned into the spinning wheel and the show stuttered. Each
+  window now waits on its own, so the interface and the other outputs keep running.
+- **Problem reports:** an app that was ended from outside while it was still drawing is reported again, at most
+  once a day from a computer.
+
 ## 0.5.30 (2026-11-30)
 
 - **Closing Phosphor from outside is no longer reported as a problem.** When something else ends Phosphor while it
