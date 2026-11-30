@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.33 (2026-11-30)
+
+- **The Update window is easier to read.** It opens in the middle of the app every time, and once the new version
+  is installed it says READY with one big Relaunch now button. The top bar's Relaunch to update button is lit.
+
 ## 0.5.32 (2026-11-30)
 
 - **Set List: play your show song by song.** A new panel for bands (View › Panels › Set List). Set up the look for
