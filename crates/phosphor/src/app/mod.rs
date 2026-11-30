@@ -42,6 +42,7 @@ mod step_fires;
 pub(crate) mod beat_match;
 mod bench_run;
 mod cues;
+mod setlist;
 pub(crate) use cues::format_tc;
 mod controls;
 pub(crate) mod render_core;
@@ -984,6 +985,18 @@ impl State {
             A::Shuffle if press => self.quick(Quick::Shuffle, now),
             A::CueBack if press => self.cue_back(now),
             A::CueRandom if press => self.cue_random(now),
+            A::SongNext if press => self.song_next(now),
+            A::SongBack if press => self.song_back(now),
+            A::Song => {
+                // (A fader or a program number across the songs goes to each one it reaches, once.)
+                let songs = self.comp.cues.songs().len();
+                if songs > 0 {
+                    let song = phosphor_engine::pick(v, songs);
+                    if self.current_song() != Some(song) {
+                        self.go_song(song, now);
+                    }
+                }
+            }
             A::AutoFade if press => self.auto_fade(now),
             A::FadeToA if press => self.fade_to_side(false, now),
             A::FadeToB if press => self.fade_to_side(true, now),

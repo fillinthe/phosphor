@@ -87,6 +87,7 @@ mod projector;
 mod stream;
 mod stage;
 mod scopes;
+mod setlist;
 #[cfg(not(target_arch = "wasm32"))]
 mod scanner;
 #[cfg(not(target_arch = "wasm32"))]
@@ -194,10 +195,12 @@ pub enum Tab {
     MyPanel(u8),
     /// Laser projectors and the Laser Designer.
     Lasers,
+    /// The show as songs (bands): the cue groups as a set list with Next song.
+    SetList,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 32] = [
+    pub const ALL: [Tab; 33] = [
         Tab::Preview,
         Tab::Stack,
         Tab::Layers,
@@ -230,6 +233,8 @@ impl Tab {
         Tab::Timeline,
         Tab::Online,
         Tab::Designer,
+        // (New panels go at the end: View > Panels and its shortcuts count places in this list.)
+        Tab::SetList,
     ];
 
     /// The kind of panel, shown by its tab's color (`theme::Hue`); None = the show itself (preview, layers, clips…).
@@ -281,6 +286,7 @@ impl Tab {
             Tab::Notes => "Notes",
             Tab::Timeline => "Timeline",
             Tab::Cues => "Cues",
+            Tab::SetList => "Set List",
             Tab::LayerWindows => "Layer Windows",
             Tab::Studio => "Mapping Studio",
             Tab::Stage => "Stage",
@@ -494,6 +500,7 @@ pub(crate) fn draw_tab(ui: &mut egui::Ui, st: &mut State, tab: Tab) {
         Tab::Lasers => scrolled(ui, "lasers_scroll", |ui| lasers::lasers(ui, st)),
         Tab::Scopes => scopes::scopes(ui, st),
         Tab::Cues => cues(ui, st),
+        Tab::SetList => setlist::set_list(ui, st),
         Tab::LayerWindows => layer_windows(ui, st),
         Tab::Studio => studio(ui, st),
         Tab::Stage => stage(ui, st),

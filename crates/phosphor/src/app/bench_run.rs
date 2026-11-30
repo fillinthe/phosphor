@@ -1338,6 +1338,25 @@ impl PhosphorApp {
                 println!("QUICK takeover: web control off");
                 continue;
             }
+            if name == "songs" {
+                // A small set list (three songs, the second with two parts), the second one playing: pictures of the
+                // Set List panel, and SONGS says where Next song and Back went.
+                for name in ["Opening", "Blue Hour", "Encore"] {
+                    self.state.add_song(name);
+                }
+                self.state.add_song_part(1);
+                self.state.go_song(0, now);
+                self.state.song_next(now);
+                let at_next = self.state.cue_run.current;
+                self.state.cue_next(now);
+                let at_part = self.state.cue_run.current;
+                self.state.song_back(now);
+                let at_back = self.state.cue_run.current;
+                self.state.cue_next(now);
+                let names: Vec<String> = self.state.comp.cues.songs().iter().map(|s| format!("{}x{}", s.name, s.cues)).collect();
+                println!("SONGS {} next={at_next:?} part={at_part:?} back={at_back:?} playing={:?}", names.join(","), self.state.current_song());
+                continue;
+            }
             if name == "blackout" {
                 // Blackout on (pictures of the top bar's and status line's BLACKOUT).
                 self.state.comp.blackout_on = true;

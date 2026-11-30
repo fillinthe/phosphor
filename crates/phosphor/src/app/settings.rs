@@ -75,7 +75,7 @@ impl PhosphorApp {
         if let Ok(json) = serde_json::to_string(&self.state.recorder_settings()) {
             storage.set_string(KEY_RECORDERS, json);
         }
-        if let Ok(json) = serde_json::to_string(&Tab::ALL) {
+        if let Ok(json) = serde_json::to_string(&Tab::ALL[..]) {
             storage.set_string(KEY_KNOWN_TABS, json);
         }
         if let Ok(json) = serde_json::to_string(&self.detached) {

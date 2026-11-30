@@ -212,10 +212,14 @@ pub enum AppControl {
     SurfacePreset,
     /// Recall the next Control Surface preset of the page showing.
     SurfacePresetNext,
+    /// Set list: the next song / the song before / a song by its place (0..1 across the songs).
+    SongNext,
+    SongBack,
+    Song,
 }
 
 impl AppControl {
-    pub const ALL: [AppControl; 38] = [
+    pub const ALL: [AppControl; 41] = [
         AppControl::Tempo,
         AppControl::TapTempo,
         AppControl::Resync,
@@ -254,6 +258,9 @@ impl AppControl {
         AppControl::Blackout,
         AppControl::SurfacePreset,
         AppControl::SurfacePresetNext,
+        AppControl::SongNext,
+        AppControl::SongBack,
+        AppControl::Song,
     ];
 
     pub fn name(self) -> &'static str {
@@ -296,6 +303,9 @@ impl AppControl {
             AppControl::Blackout => "Blackout (every output to black / back)",
             AppControl::SurfacePreset => "Control Surface preset",
             AppControl::SurfacePresetNext => "Control Surface: next preset",
+            AppControl::SongNext => "Set list: next song",
+            AppControl::SongBack => "Set list: song before",
+            AppControl::Song => "Set list: song",
         }
     }
 
@@ -340,6 +350,9 @@ impl AppControl {
             AppControl::Blackout => "blackout",
             AppControl::SurfacePreset => "surface/preset",
             AppControl::SurfacePresetNext => "surface/preset/next",
+            AppControl::SongNext => "song/next",
+            AppControl::SongBack => "song/back",
+            AppControl::Song => "song",
         }
     }
 
