@@ -179,6 +179,31 @@ pub fn unreported_crash_log() -> String {
     unreported(&log, reported, unix_now()).to_string()
 }
 
+/// Seconds since the last frame within which an end from outside counts as ending a running Phosphor.
+const LIVE_SECS: u64 = 2;
+
+/// Is everything in this part of crash.log an end asked for from outside (SIGTERM) while Phosphor was still drawing?
+/// That's someone or something closing a working app (a script, a shutdown, an updater), not a problem to report:
+/// one Mac sent 36 such reports in two and a half hours (2026-11-29). An end after frames had stopped still counts.
+pub fn only_live_ends(part: &str) -> bool {
+    let mut lines = part.lines().peekable();
+    let mut ends = 0;
+    while let Some(line) = lines.next() {
+        if !line.starts_with('[') {
+            continue;
+        }
+        if !line.contains("] ended by SIGTERM") {
+            return false;
+        }
+        let ago = lines.peek().and_then(|l| l.trim().strip_prefix("last frame: ")).and_then(|l| l.split(' ').next()).and_then(|n| n.parse::<u64>().ok());
+        if !ago.is_some_and(|s| s <= LIVE_SECS) {
+            return false;
+        }
+        ends += 1;
+    }
+    ends > 0
+}
+
 /// A crash report was made: the next one starts after what crash.log holds now.
 pub fn mark_crash_log_reported() {
     if let (Some(mark), Some(log)) = (reported_path(), crash_log_path()) {
@@ -771,6 +796,19 @@ mod tests {
         assert_eq!(unreported(&log, None, 900_010), new);
         assert_eq!(unreported(&log, None, 900_000 + FRESH_SECS + 1), "");
         assert_eq!(unreported(old, None, 900_010), "");
+    }
+    #[test]
+    fn an_end_from_outside_while_drawing_is_not_a_problem() {
+        use super::only_live_ends;
+        let live = "[100] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 1 s before the end\n  main thread at: a < b\n";
+        assert!(only_live_ends(live));
+        assert!(only_live_ends(&format!("{live}{live}")));
+        // Frames had stopped: someone gave up on a stuck window, which is worth a report.
+        assert!(!only_live_ends("[100] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 21 s before the end\n"));
+        // No frame line, a crash beside it, or nothing new at all: reported as before.
+        assert!(!only_live_ends("[100] ended by SIGTERM (told to end from outside, not by quitting)\n  main thread at: a\n"));
+        assert!(!only_live_ends(&format!("{live}[101] crashed: SIGSEGV (touched memory it doesn't have)\n")));
+        assert!(!only_live_ends(""));
     }
     use std::path::PathBuf;
 

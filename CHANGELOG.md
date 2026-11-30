@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.30 (2026-11-30)
+
+- **Closing Phosphor from outside is no longer reported as a problem.** When something else ends Phosphor while it
+  is running fine (a script, a shutdown, another tool), the next start no longer sends a problem report for it.
+  An end after the picture had stopped moving is still reported.
+
 ## 0.5.29 (2026-11-29)
 
 - **The beat detector is in sight.** A light that jumps on every kick, and the tempo Phosphor hears in the music,

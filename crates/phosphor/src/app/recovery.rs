@@ -12,7 +12,10 @@ impl PhosphorApp {
         self.recovered = Some(streaming);
         // "Send problem reports" on: the crash report goes by itself (once: this runs once per crash).
         // Not before the one-time notice has been answered: it waits for "Keep sharing".
-        if st.bug.send_problems && st.bug.notice_seen {
+        // An end from outside while it was still drawing isn't a problem: nothing is sent for it.
+        if crate::recovery::only_live_ends(&crate::recovery::unreported_crash_log()) {
+            crate::recovery::mark_crash_log_reported();
+        } else if st.bug.send_problems && st.bug.notice_seen {
             crate::support::send_crash_report(st);
         } else if st.bug.send_problems {
             st.bug.held_report = true;
