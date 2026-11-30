@@ -183,8 +183,8 @@ pub fn unreported_crash_log() -> String {
 const LIVE_SECS: u64 = 2;
 
 /// Is everything in this part of crash.log an end asked for from outside (SIGTERM) while Phosphor was still drawing?
-/// That's someone or something closing a working app (a script, a shutdown, an updater), not a problem to report:
-/// one Mac sent 36 such reports in two and a half hours (2026-11-29). An end after frames had stopped still counts.
+/// One computer sent 36 such reports in two and a half hours (2026-11-29): these are held to one a day
+/// (`live_end_may_report`). An end after frames had stopped is always reported.
 pub fn only_live_ends(part: &str) -> bool {
     let mut lines = part.lines().peekable();
     let mut ends = 0;
@@ -202,6 +202,29 @@ pub fn only_live_ends(part: &str) -> bool {
         ends += 1;
     }
     ends > 0
+}
+
+fn live_end_path() -> Option<PathBuf> {
+    dir().map(|d| d.join("live-end-reported"))
+}
+
+/// Was a report of that kind sent in the last day (`last` = when, in seconds)?
+fn within_a_day(last: Option<u64>, now: u64) -> bool {
+    last.is_some_and(|t| now.saturating_sub(t) < 24 * 3600)
+}
+
+/// May a report go for an end from outside while Phosphor was still drawing? One a day from a computer: such an
+/// end is often someone giving up on a window that stopped answering while frames were still drawn (a user said
+/// so, 2026-11-30), so it's worth knowing about, but one computer sent 36 in an evening. Asking counts as sending.
+pub fn live_end_may_report() -> bool {
+    let Some(mark) = live_end_path() else { return true };
+    let last = std::fs::read_to_string(&mark).ok().and_then(|t| t.trim().parse().ok());
+    let now = unix_now();
+    if within_a_day(last, now) {
+        return false;
+    }
+    let _ = std::fs::write(mark, now.to_string());
+    true
 }
 
 /// A crash report was made: the next one starts after what crash.log holds now.
@@ -798,7 +821,17 @@ mod tests {
         assert_eq!(unreported(old, None, 900_010), "");
     }
     #[test]
-    fn an_end_from_outside_while_drawing_is_not_a_problem() {
+    fn ends_while_drawing_are_reported_once_a_day() {
+        use super::within_a_day;
+        assert!(!within_a_day(None, 1_000_000));
+        assert!(within_a_day(Some(1_000_000), 1_000_000 + 3600));
+        assert!(!within_a_day(Some(1_000_000), 1_000_000 + 24 * 3600));
+        // A clock set back never blocks reports for good.
+        assert!(within_a_day(Some(1_000_000), 999_000));
+    }
+
+    #[test]
+    fn an_end_from_outside_while_drawing_is_told_apart() {
         use super::only_live_ends;
         let live = "[100] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 1 s before the end\n  main thread at: a < b\n";
         assert!(only_live_ends(live));
