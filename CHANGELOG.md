@@ -4,6 +4,14 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.32 (2026-11-30)
+
+- **Set List: play your show song by song.** A new panel for bands (View › Panels › Set List). Set up the look for
+  a song, press + Song, and repeat for the set. A big NEXT button goes to the next song, with Back and Next part
+  beside it; right-click any of them to put it on a footswitch, a pad or a key. Reorder the songs for tonight,
+  rename them, and give a song parts (verse, chorus) to step through. Songs are the cue groups of the Cues panel,
+  so both show the same thing and nothing else changes.
+
 ## 0.5.31 (2026-11-30)
 
 - **Mac: Phosphor no longer freezes when a screen is slow to answer.** When macOS kept a window waiting for its
