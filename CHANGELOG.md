@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.34 (2026-12-01)
+
+- **Slow Macs: problem reports now say what was slow.** On some Intel Macs with two graphics cards Phosphor can
+  take seconds to draw a frame. When that happens, the log and the problem report now name what the time went on,
+  so it can be fixed. Nothing else changes in this version.
+
 ## 0.5.33 (2026-11-30)
 
 - **The Update window is easier to read.** It opens in the middle of the app every time, and once the new version

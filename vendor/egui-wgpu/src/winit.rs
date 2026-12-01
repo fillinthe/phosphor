@@ -425,6 +425,7 @@ impl Painter {
         config: &SurfaceConfig,
     ) {
         profiling::function_scope!();
+        let _time = crate::frame_time::span(crate::frame_time::Part::Setup);
 
         let SurfaceConfig {
             present_mode,
@@ -845,6 +846,7 @@ impl Painter {
         window: &Arc<winit::window::Window>,
     ) -> f32 {
         profiling::function_scope!();
+        crate::frame_time::painted();
 
         /// Guard to ensure that commands are always submitted to the renderer queue
         /// so that calls to [`write_buffer()`](https://docs.rs/wgpu/latest/wgpu/struct.Queue.html#method.write_buffer)
@@ -1039,6 +1041,7 @@ impl Painter {
                 }
             };
             vsync_sec += start.elapsed().as_secs_f32();
+            crate::frame_time::add(crate::frame_time::Part::Picture, start.elapsed());
             match asked {
                 Fetched::Answer(frame, waited) => {
                     // PHOSPHOR PATCH: a wait the screen made long is logged, and one that got no picture leaves this
@@ -1198,6 +1201,7 @@ impl Painter {
                 .queue
                 .submit(core::iter::chain(user_cmd_bufs, [encoded]));
             vsync_sec += start.elapsed().as_secs_f32();
+            crate::frame_time::add(crate::frame_time::Part::Send, start.elapsed());
         };
 
         // Ensure that the queue guard does not do unnecessary work when dropped
@@ -1234,6 +1238,7 @@ impl Painter {
             let start = web_time::Instant::now();
             render_state.queue.present(output_frame);
             vsync_sec += start.elapsed().as_secs_f32();
+            crate::frame_time::add(crate::frame_time::Part::Show, start.elapsed());
         }
         if let Some(presented) = PRESENTED.get() {
             presented(viewport_id);
@@ -1250,6 +1255,7 @@ impl Painter {
         user_cmd_bufs: Vec<wgpu::CommandBuffer>,
         textures_delta: &mut epaint::textures::TexturesDelta,
     ) {
+        let _time = crate::frame_time::span(crate::frame_time::Part::Send);
         render_state.queue.submit(core::iter::chain(user_cmd_bufs, [encoder.finish()]));
         let mut renderer = render_state.renderer.write();
         #[expect(clippy::iter_over_hash_type)] // Order doesn't matter here

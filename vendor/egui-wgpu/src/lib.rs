@@ -40,6 +40,8 @@ pub mod winit;
 // PHOSPHOR PATCH: a window's picture asked for on a thread of its own (used by `winit`).
 #[cfg(feature = "winit")]
 mod picture_fetch;
+/// PHOSPHOR PATCH: where the time between two frames went (`frame_time::take`).
+pub mod frame_time;
 
 use std::sync::Arc;
 

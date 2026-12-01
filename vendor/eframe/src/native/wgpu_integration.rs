@@ -602,6 +602,8 @@ impl WgpuWinitRunning<'_> {
         event_loop: &ActiveEventLoop,
     ) -> Result<EventResult> {
         profiling::function_scope!();
+        // PHOSPHOR PATCH: everything done for this window counts as the windows' work (`frame_time`).
+        let _time = egui_wgpu::frame_time::span(egui_wgpu::frame_time::Part::Windows);
 
         let Some(viewport_id) = self
             .shared

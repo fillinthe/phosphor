@@ -40,6 +40,10 @@ fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
+/// A frame this long (seconds) gets its breakdown in the log: the interface visibly stalls.
+#[cfg(not(target_arch = "wasm32"))]
+const SLOW_FRAME: f64 = 0.4;
+
 pub struct Stats {
     window_start: f64,
     frames: u32,
@@ -49,6 +53,8 @@ pub struct Stats {
     last_frame: Option<web_time::Instant>,
     /// When a long frame was last logged.
     last_hitch_log: f64,
+    /// When a very long frame's breakdown was last logged.
+    last_slow_log: f64,
     worst: f64,
     pub latest: Snapshot,
     /// Graphics memory the device has reserved, MB (None where the backend doesn't say: Metal, GL, the web).
@@ -60,7 +66,7 @@ pub struct Stats {
 
 impl Stats {
     pub fn new(now: f64) -> Self {
-        Self { window_start: now, frames: 0, render_total: 0.0, last_cpu: process_cpu_seconds(), last_frame: None, last_hitch_log: f64::NEG_INFINITY, worst: 0.0, latest: Snapshot::default(), gpu_mb: None, gpu_checked: f64::NEG_INFINITY, gpu_logged: 0.0 }
+        Self { window_start: now, frames: 0, render_total: 0.0, last_cpu: process_cpu_seconds(), last_frame: None, last_hitch_log: f64::NEG_INFINITY, last_slow_log: f64::NEG_INFINITY, worst: 0.0, latest: Snapshot::default(), gpu_mb: None, gpu_checked: f64::NEG_INFINITY, gpu_logged: 0.0 }
     }
 
     /// Records one frame; returns a fresh snapshot once per second.
@@ -72,6 +78,9 @@ impl Stats {
     pub fn record_at(&mut self, t: web_time::Instant, now: f64, render_secs: f64, passes: usize, audio_level: f64, gpu_ms: f64) -> Option<Snapshot> {
         self.frames += 1;
         self.render_total += render_secs;
+        // Taken every frame, so a long frame's figures are that frame's alone.
+        #[cfg(not(target_arch = "wasm32"))]
+        let times = eframe::egui_wgpu::frame_time::take();
         if let Some(last) = self.last_frame {
             let gap = t.duration_since(last).as_secs_f64();
             self.worst = self.worst.max(gap);
@@ -80,6 +89,16 @@ impl Stats {
             if gap > 0.1 && now - self.last_hitch_log > 1.0 {
                 self.last_hitch_log = now;
                 log::warn!(target: "phosphor::hitch", "a frame took {:.0} ms (render {:.1} ms, GPU {:.1} ms)", gap * 1000.0, render_secs * 1000.0, gpu_ms);
+            }
+            // A really long one: where the main thread's time went (which wait, or nothing asked of it at all), and
+            // kept for the report if the app is ended from outside soon after (`crash_signals::slow_frame`).
+            #[cfg(not(target_arch = "wasm32"))]
+            if gap >= SLOW_FRAME {
+                crate::crash_signals::slow_frame((gap * 1000.0) as u64);
+                if now - self.last_slow_log > 1.0 {
+                    self.last_slow_log = now;
+                    log::warn!(target: "phosphor::hitch", "  that frame: {}", times.words(gap * 1000.0));
+                }
             }
         }
         self.last_frame = Some(t);

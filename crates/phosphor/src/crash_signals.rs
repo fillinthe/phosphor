@@ -29,6 +29,22 @@ static HANDLING: AtomicBool = AtomicBool::new(false);
 /// When the last frame was drawn (unix seconds, 0 = none yet): an end from outside says how long before it that was.
 static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
 
+/// The last very long frame: how long it took (ms) and when (unix seconds; 0 = none). An end from outside soon after
+/// one most likely was someone giving up on a window that crawled, not a shutdown: the report says so. (Since each
+/// window's picture is waited for on its own thread, frames keep being counted on a Mac whose windows crawl, and
+/// "last frame: 0 s before the end" alone no longer tells the two apart: reports 2026-12-01.)
+static SLOW_MS: AtomicU64 = AtomicU64::new(0);
+static SLOW_AT: AtomicU64 = AtomicU64::new(0);
+/// A slow frame older than this (seconds) says nothing about the end.
+#[cfg(any(unix, test))]
+const SLOW_LATELY: u64 = 60;
+
+/// A frame took `ms`, long enough to stall the interface (`stats::SLOW_FRAME`).
+pub fn slow_frame(ms: u64) {
+    SLOW_MS.store(ms, Ordering::Relaxed);
+    SLOW_AT.store(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()), Ordering::Relaxed);
+}
+
 /// A frame was drawn (called with the heartbeat, about once a second).
 pub fn frame() {
     LAST_FRAME.store(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()), Ordering::Relaxed);
@@ -97,6 +113,11 @@ extern "C" fn on_signal(signal: libc::c_int) {
             let n = frame_line(&mut line, now.saturating_sub(last));
             write(fd, &line[..n]);
         }
+        let slow_at = SLOW_AT.load(Ordering::Relaxed);
+        if !crash && slow_at != 0 && now.saturating_sub(slow_at) <= SLOW_LATELY {
+            let n = slow_line(&mut line, SLOW_MS.load(Ordering::Relaxed), now.saturating_sub(slow_at));
+            write(fd, &line[..n]);
+        }
         // Which thread it was goes in before the stack is read: worth knowing even when reading the stack fails, and
         // reading it can itself crash (a second SIGSEGV ends the process at once: HANDLING is already set).
         write(fd, format!("  {}: ", thread_words(on_main_thread())).as_bytes());
@@ -160,6 +181,14 @@ fn frame_line(out: &mut [u8], ago: u64) -> usize {
     let mut digits = [0u8; 20];
     let d = number(&mut digits, ago);
     put(out, &[b"  last frame: ", &digits[d..], b" s before the end\n"])
+}
+
+/// "  a frame took 3128 ms, 4 s before the end\n" into `out`, without asking for memory. Returns its length.
+#[cfg(any(unix, test))]
+fn slow_line(out: &mut [u8], ms: u64, ago: u64) -> usize {
+    let (mut a, mut b) = ([0u8; 20], [0u8; 20]);
+    let (i, j) = (number(&mut a, ms), number(&mut b, ago));
+    put(out, &[b"  a frame took ", &a[i..], b" ms, ", &b[j..], b" s before the end\n"])
 }
 
 /// `n` in decimal at the end of `digits`; returns where it starts.
@@ -241,6 +270,8 @@ mod tests {
         assert_eq!(first_line(&mut small, 0, "crashed"), 8);
         let n = frame_line(&mut out, 21);
         assert_eq!(std::str::from_utf8(&out[..n]).unwrap(), "  last frame: 21 s before the end\n");
+        let n = slow_line(&mut out, 3128, 4);
+        assert_eq!(std::str::from_utf8(&out[..n]).unwrap(), "  a frame took 3128 ms, 4 s before the end\n");
         assert_eq!(thread_words(Some(true)), "main thread at");
     }
 
@@ -283,6 +314,7 @@ mod tests {
         let Some(log) = std::env::var_os("PHOSPHOR_TEST_CRASH_LOG") else { return };
         install(std::path::Path::new(&log));
         frame();
+        slow_frame(3128);
         let signal = if std::env::var_os("PHOSPHOR_TEST_CRASH_TERM").is_some() { libc::SIGTERM } else { libc::SIGSEGV };
         // SAFETY: sending this test process a signal: it is meant to end here.
         unsafe { libc::raise(signal) };
@@ -317,6 +349,8 @@ mod tests {
                 assert!(!text.contains(NO_STACK), "the stack was readable here: {text}");
             }
             assert_eq!(text.contains("\n  last frame: "), frame, "log: {text}");
+            // A very long frame just before an end from outside is in the report too (never for a crash).
+            assert_eq!(text.contains("\n  a frame took 3128 ms, "), frame, "log: {text}");
         }
     }
 }

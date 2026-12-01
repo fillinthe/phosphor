@@ -293,6 +293,8 @@ impl EpiIntegration {
             } else {
                 {
                     profiling::scope!("App::logic");
+                    // PHOSPHOR PATCH: the app's own work, told apart from the interface's (`frame_time`).
+                    let _time = egui_wgpu::frame_time::span(egui_wgpu::frame_time::Part::Logic);
                     app.logic(ui.ctx(), &mut self.frame);
                 }
                 {
@@ -331,6 +333,8 @@ impl EpiIntegration {
 
         let logic_output = self.egui_ctx.run_logic(&raw_input, |ctx| {
             profiling::scope!("App::logic");
+            // PHOSPHOR PATCH: as in `update`.
+            let _time = egui_wgpu::frame_time::span(egui_wgpu::frame_time::Part::Logic);
             app.logic(ctx, &mut self.frame);
         });
 
