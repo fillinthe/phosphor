@@ -180,6 +180,22 @@ impl Composition {
         Some(id)
     }
 
+    /// A copy of mask `mid` right after it, a little down and to the right, with the same shape, softness and slice
+    /// (a user asked, 2026-12-02: one hexagon made, a smaller one wanted beside it). Its id.
+    pub fn duplicate_mask(&mut self, mid: u64) -> Option<u64> {
+        let id = self.new_id();
+        let mapping = self.outputs.iter_mut().map(|o| &mut o.mapping).find(|m| m.masks.iter().any(|k| k.id == mid))?;
+        let i = mapping.masks.iter().position(|k| k.id == mid)?;
+        let mut copy = mapping.masks[i].clone();
+        copy.id = id;
+        copy.name = format!("{} copy", copy.name);
+        for p in &mut copy.points {
+            *p = [p[0] + 0.03, p[1] + 0.03];
+        }
+        mapping.masks.insert(i + 1, copy);
+        Some(id)
+    }
+
     /// The slices a slice control reaches: slice `id`, or every slice in slice group `id` (and the groups inside it).
     pub fn slices_reached(&self, id: u64) -> Vec<u64> {
         self.outputs.iter().flat_map(|o| o.mapping.group_members(id)).collect()
@@ -197,6 +213,29 @@ impl Composition {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_mask_is_duplicated_beside_itself() {
+        let mut c = Composition::default();
+        c.ensure_outputs();
+        let id = c.new_id();
+        let o = &mut c.outputs[0];
+        o.mapping.add_mask_shape(id, crate::mapping::MaskShape::ALL[0], 16.0 / 9.0);
+        o.mapping.masks[0].feather = 0.02;
+        o.mapping.masks[0].invert = true;
+        let was = o.mapping.masks[0].clone();
+        let copy = c.duplicate_mask(id).unwrap();
+        let masks = &c.outputs[0].mapping.masks;
+        assert_eq!(masks.len(), 2);
+        let m = &masks[1];
+        assert_eq!((m.id, m.name.as_str()), (copy, format!("{} copy", was.name).as_str()));
+        assert_ne!(copy, id);
+        assert_eq!((m.points.len(), m.feather, m.invert, m.attached, m.group), (was.points.len(), 0.02, true, was.attached, was.group));
+        assert!((m.points[0][0] - was.points[0][0] - 0.03).abs() < 1e-6 && (m.points[0][1] - was.points[0][1] - 0.03).abs() < 1e-6);
+        // The first one is as it was, and a mask that isn't there copies nothing.
+        assert_eq!(masks[0].points, was.points);
+        assert_eq!(c.duplicate_mask(9999), None);
+    }
 
     #[test]
     fn split_and_mirrored_outputs() {

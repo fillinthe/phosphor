@@ -6,6 +6,9 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 ## 0.5.36 (2026-12-02)
 
+- **Mapping Studio: duplicate a mask.** Right-click a mask in the list or on the canvas and choose Duplicate: a copy
+  with the same shape and soft edge appears beside it, selected. Drag the box around it to move or size it, for a
+  smaller copy of a shape inside the first one. (Thank you for asking.)
 - **Windows: shutting down is no longer called a crash.** When Windows shut down, restarted or signed you out with
   Phosphor open, the next start said Phosphor had quit unexpectedly and sent a problem report. Your show still comes
   back as it was; it just isn't treated as a crash anymore.

@@ -339,7 +339,7 @@ fn row_menu(r: &egui::Response, id: u64, name: &str, group: Option<u64>, picked:
             acts.push(SliceAct::MaskOn(id));
             ui.close();
         }
-        if slice && crate::ui::command(ui, label(icon::COPY, "Duplicate")).clicked() {
+        if crate::ui::command(ui, label(icon::COPY, "Duplicate")).clicked() {
             acts.push(SliceAct::Duplicate(id));
             ui.close();
         }

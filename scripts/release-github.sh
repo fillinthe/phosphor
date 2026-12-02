@@ -36,6 +36,15 @@ if [ "${ALLOW_FAILED_BUILDS:-}" != 1 ]; then
     echo "$w: passed"
   done
 fi
+# Another Mac for the checks that open Phosphor's window (panels, freeze), so a release doesn't take the screen of
+# the Mac somebody is working at: FREEZE_HOST, or the one line of _local/freeze-host (a file kept out of the
+# repository). It needs Accessibility switched on for remote login. Not reachable: the checks run here.
+FREEZE_HOST="${FREEZE_HOST:-$(cat _local/freeze-host 2>/dev/null || true)}"
+if [[ -n "$FREEZE_HOST" ]] && ssh -o BatchMode=yes -o ConnectTimeout=8 "$FREEZE_HOST" true 2>/dev/null; then
+  export SKIP_PANEL_CHECK=1
+else
+  FREEZE_HOST=""
+fi
 # With the Developer ID certificate: notarized zip + installer disk image (scripts/notarize-mac.sh). Without it: an
 # unnotarized zip only (people then need right-click › Open the first time).
 DMG=""
@@ -108,20 +117,16 @@ fi
 # The Mac app must still answer after a file window closes, and Quit must end it (owner, 2026-12-02: "always check
 # that the software does not freeze when a new update comes out"). Real keys: needs the screen unlocked.
 # SKIP_FREEZE_CHECK=1 only when the owner says so.
-# FREEZE_HOST (or the one line of _local/freeze-host, a file kept out of the repository) names another Mac to run it
-# on over ssh, so the check doesn't take the screen of the Mac somebody is working at; that Mac needs Accessibility
-# switched on for remote login. Not reachable: it runs here.
 if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
-  FREEZE_HOST="${FREEZE_HOST:-$(cat _local/freeze-host 2>/dev/null || true)}"
-  if [[ -n "$FREEZE_HOST" ]] && ssh -o BatchMode=yes -o ConnectTimeout=8 "$FREEZE_HOST" true 2>/dev/null; then
+  if [[ -n "$FREEZE_HOST" ]]; then
     # (The app as people get it: unpacked from the download.)
     FREEZE="/tmp/phosphor-freeze-$$"
     ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE && mkdir -p $FREEZE"
-    scp -q -o BatchMode=yes dist/Phosphor-mac.zip scripts/freeze-check.sh "$FREEZE_HOST:$FREEZE/"
+    scp -q -o BatchMode=yes dist/Phosphor-mac.zip scripts/freeze-check.sh scripts/panel-check.sh "$FREEZE_HOST:$FREEZE/"
     # Twice: the freeze needs macOS to miss a redraw, which it doesn't do on every run.
-    if ! ssh -o BatchMode=yes "$FREEZE_HOST" "cd $FREEZE && ditto -xk Phosphor-mac.zip . && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor"; then
+    if ! ssh -o BatchMode=yes "$FREEZE_HOST" "cd $FREEZE && ditto -xk Phosphor-mac.zip . && sh panel-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor"; then
       ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true
-      echo "The freeze check didn't pass on the other Mac (scripts/freeze-check.sh): nothing published." >&2
+      echo "The panel or freeze check didn't pass on the other Mac: nothing published." >&2
       exit 1
     fi
     ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true

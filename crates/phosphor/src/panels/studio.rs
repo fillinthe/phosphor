@@ -270,7 +270,8 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
             }
         }
         Some(TreeAction::Duplicate(sid)) => {
-            if let Some(id) = st.comp.duplicate_slice(sid) {
+            // (A slice or a mask: the tree and the canvas menu offer it for both.)
+            if let Some(id) = st.comp.duplicate_slice(sid).or_else(|| st.comp.duplicate_mask(sid)) {
                 st.selected_surface = Some(id);
             }
         }
@@ -715,6 +716,19 @@ fn canvas_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selecte
             ui.close();
         }
         if crate::ui::command(ui, label(icon::COPY, "Duplicate")).clicked() {
+            *action = Some(TreeAction::Duplicate(id));
+            ui.close();
+        }
+        if crate::ui::danger_button(ui, label(icon::TRASH, "Delete")).clicked() {
+            *action = Some(TreeAction::Delete(oid, id));
+            ui.close();
+        }
+        ui.separator();
+    } else if let Some(m) = selected.and_then(|id| o.mapping.masks.iter().find(|m| m.id == id)) {
+        // The selected mask: a copy of it (to size down inside the first one, say), or gone.
+        crate::ui::heading(ui, &m.name);
+        let id = m.id;
+        if crate::ui::command(ui, label(icon::COPY, "Duplicate")).on_hover_text("A copy beside it, selected: drag it, or size it by the box around it").clicked() {
             *action = Some(TreeAction::Duplicate(id));
             ui.close();
         }
