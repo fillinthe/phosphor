@@ -204,6 +204,17 @@ pub fn only_live_ends(part: &str) -> bool {
     ends > 0
 }
 
+/// What crash.log says when Windows ended Phosphor by shutting down, restarting or signing out
+/// (`crash_signals::windows::SESSION_END` writes it).
+const SESSION_END: &str = "] ended by Windows shutting down";
+
+/// Is everything in this part of crash.log Windows ending the session? That isn't a crash and is never reported
+/// (the show still comes back at the next start).
+pub fn only_session_ends(part: &str) -> bool {
+    let mut marked = part.lines().filter(|l| l.starts_with('[')).peekable();
+    marked.peek().is_some() && marked.all(|l| l.contains(SESSION_END))
+}
+
 fn live_end_path() -> Option<PathBuf> {
     dir().map(|d| d.join("live-end-reported"))
 }
@@ -828,6 +839,17 @@ mod tests {
         assert!(!within_a_day(Some(1_000_000), 1_000_000 + 24 * 3600));
         // A clock set back never blocks reports for good.
         assert!(within_a_day(Some(1_000_000), 999_000));
+    }
+
+    #[test]
+    fn windows_ending_the_session_is_not_a_crash() {
+        use super::only_session_ends;
+        let end = "[100] ended by Windows shutting down, restarting or signing out (not a crash)\n";
+        assert!(only_session_ends(end));
+        assert!(only_session_ends(&format!("{end}{end}")));
+        assert!(!only_session_ends(&format!("{end}[101] crashed: access violation (touched memory it doesn't have)\n  code 0xC0000005 at a.dll+0x1\n")));
+        assert!(!only_session_ends("[100] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 1 s before the end\n"));
+        assert!(!only_session_ends(""));
     }
 
     #[test]

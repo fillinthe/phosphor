@@ -4,9 +4,9 @@
 #   scripts/freeze-check.sh [path/to/phosphor]      default: dist/Phosphor.app's program
 #
 # Runs the program in its own profile, opens File > Open by key, closes the file window with a real Escape, then
-# presses a real Cmd+O (it must open again: the app takes input), closes that one, and presses a real Cmd+Q (the
-# program must end). Real keys go through System Events, so the terminal needs Accessibility permission, and keys are
-# only sent while Phosphor is the front app. Prints FREEZE_CHECK ok, or FREEZE_CHECK FAILED and why (exit 1);
+# presses a real Cmd+O (it must open again: the app takes input), closes that one, and picks Quit in its own menu (the
+# program must end). Real keys go through System Events, so the terminal needs Accessibility permission; keys are
+# only sent while Phosphor is the front app, and a step another app interrupted is tried again. Prints FREEZE_CHECK ok, or FREEZE_CHECK FAILED and why (exit 1);
 # FREEZE_CHECK not run (exit 2) when it can't press keys.
 #
 # Why: 0.5.20 to 0.5.34 stopped taking clicks and keys after a file window closed while still drawing, and Quit
@@ -30,12 +30,29 @@ finish() {
     rm -f "$LOG"
 }
 ask() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $PID) to $1" 2>/dev/null; }
-# A key for Phosphor, only while it's in front (never typed into whatever else is).
+# A key for Phosphor, only while it's in front (never typed into whatever else is). The look and the key are one
+# script, and it answers "true" only when Phosphor was in front before and after: on a Mac somebody is using, another
+# app can take the front at any moment, and then the step is tried again instead of counted as a freeze.
 press() {
-    [ "$(ask 'get frontmost')" = "true" ] || ask 'set frontmost to true' >/dev/null
-    sleep 0.5
-    [ "$(ask 'get frontmost')" = "true" ] || return 1
-    osascript -e "tell application \"System Events\" to $1" 2>/dev/null
+    [ "$(osascript 2>/dev/null <<EOS
+tell application "System Events"
+    set p to first process whose unix id is $PID
+    if not (frontmost of p) then
+        set frontmost of p to true
+        delay 0.5
+    end if
+    if (unix id of first process whose frontmost is true) is not $PID then return false
+    $1
+    delay 0.2
+    return (unix id of first process whose frontmost is true) is $PID
+end tell
+EOS
+)" = "true" ]
+}
+# The same, tried again while another app keeps taking the front.
+press_held() {
+    for _ in 1 2 3 4; do press "$1" && return 0; sleep 1; done
+    return 1
 }
 opens() { grep -c "menu: Open" "$LOG"; }
 fail() { echo "FREEZE_CHECK FAILED: $1"; grep -E "redraw didn't come|took [0-9]+ ms|panicked" "$LOG" | tail -5; finish; exit 1; }
@@ -43,14 +60,28 @@ fail() { echo "FREEZE_CHECK FAILED: $1"; grep -E "redraw didn't come|took [0-9]+
 sleep 12
 kill -0 "$PID" 2>/dev/null || fail "the program ended by itself in its first 12 s"
 [ "$(opens)" = "1" ] || fail "File > Open by key did not run (opened $(opens) times)"
-press 'key code 53' || { echo "FREEZE_CHECK not run: can't bring Phosphor to the front or press keys (Accessibility permission?)"; finish; exit 2; }
+press_held 'key code 53' || { echo "FREEZE_CHECK not run: can't keep Phosphor in front or press keys (Accessibility permission, or the Mac is in use)"; finish; exit 2; }
 sleep 4
-press 'keystroke "o" using command down' || fail "Phosphor could not be brought to the front after the file window closed"
-sleep 4
-[ "$(opens)" = "2" ] || fail "no answer to Cmd+O after the file window closed (frozen: draws, takes no keys)"
-press 'key code 53'
+# Cmd+O must open the file window again. A press while another app took the front proves nothing: try again. One
+# press that reached Phosphor decides it (more presses can wake a frozen window and hide the freeze).
+held=0
+for _ in 1 2 3 4; do
+    press 'keystroke "o" using command down' && held=1
+    sleep 4
+    [ "$held" = "1" ] && break
+    [ "$(opens)" -ge 2 ] && break
+done
+if [ "$(opens)" -lt 2 ]; then
+    [ "$held" = "1" ] && fail "no answer to Cmd+O after the file window closed (frozen: draws, takes no keys)"
+    echo "FREEZE_CHECK not run: another app kept taking the front (the Mac is in use)"; finish; exit 2
+fi
+press_held 'key code 53'
 sleep 3
-press 'keystroke "q" using command down'
+# Quit through Phosphor's own menu (the item Cmd+Q presses): a typed Cmd+Q could land in another app.
+for _ in 1 2 3; do
+    ask 'click (first menu item of menu 1 of menu bar item 2 of menu bar 1 whose name starts with "Quit ")' >/dev/null && break
+    press 'key code 53'; sleep 2
+done
 n=0
 while kill -0 "$PID" 2>/dev/null; do
     n=$((n + 1))

@@ -108,16 +108,34 @@ fi
 # The Mac app must still answer after a file window closes, and Quit must end it (owner, 2026-12-02: "always check
 # that the software does not freeze when a new update comes out"). Real keys: needs the screen unlocked.
 # SKIP_FREEZE_CHECK=1 only when the owner says so.
+# FREEZE_HOST (or the one line of _local/freeze-host, a file kept out of the repository) names another Mac to run it
+# on over ssh, so the check doesn't take the screen of the Mac somebody is working at; that Mac needs Accessibility
+# switched on for remote login. Not reachable: it runs here.
 if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
-  # (The app as people get it: unpacked from the download; dist/Phosphor.app is gone once the disk image is made.)
-  FREEZE=$(mktemp -d)
-  ditto -xk dist/Phosphor-mac.zip "$FREEZE"
-  if ! sh scripts/freeze-check.sh "$FREEZE/Phosphor.app/Contents/MacOS/Phosphor"; then
+  FREEZE_HOST="${FREEZE_HOST:-$(cat _local/freeze-host 2>/dev/null || true)}"
+  if [[ -n "$FREEZE_HOST" ]] && ssh -o BatchMode=yes -o ConnectTimeout=8 "$FREEZE_HOST" true 2>/dev/null; then
+    # (The app as people get it: unpacked from the download.)
+    FREEZE="/tmp/phosphor-freeze-$$"
+    ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE && mkdir -p $FREEZE"
+    scp -q -o BatchMode=yes dist/Phosphor-mac.zip scripts/freeze-check.sh "$FREEZE_HOST:$FREEZE/"
+    # Twice: the freeze needs macOS to miss a redraw, which it doesn't do on every run.
+    if ! ssh -o BatchMode=yes "$FREEZE_HOST" "cd $FREEZE && ditto -xk Phosphor-mac.zip . && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor"; then
+      ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true
+      echo "The freeze check didn't pass on the other Mac (scripts/freeze-check.sh): nothing published." >&2
+      exit 1
+    fi
+    ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true
+  else
+    # (The app as people get it: unpacked from the download; dist/Phosphor.app is gone once the disk image is made.)
+    FREEZE=$(mktemp -d)
+    ditto -xk dist/Phosphor-mac.zip "$FREEZE"
+    if ! sh scripts/freeze-check.sh "$FREEZE/Phosphor.app/Contents/MacOS/Phosphor"; then
+      rm -rf "$FREEZE"
+      echo "The freeze check didn't pass (scripts/freeze-check.sh): nothing published." >&2
+      exit 1
+    fi
     rm -rf "$FREEZE"
-    echo "The freeze check didn't pass (scripts/freeze-check.sh): nothing published." >&2
-    exit 1
   fi
-  rm -rf "$FREEZE"
 fi
 # Unpack every download the ways people's computers do and check it opens (signature, Gatekeeper, libraries).
 CHECK=$(mktemp -d)

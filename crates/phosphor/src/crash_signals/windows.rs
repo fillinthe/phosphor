@@ -31,6 +31,75 @@ pub fn install(log: &std::path::Path) {
         MAIN_THREAD.store(GetCurrentThreadId(), Ordering::SeqCst);
         SetUnhandledExceptionFilter(Some(on_exception));
     }
+    watch_session();
+}
+
+/// What crash.log says when Windows itself ended Phosphor (`recovery::only_session_ends` reads it).
+pub const SESSION_END: &str = "ended by Windows shutting down, restarting or signing out (not a crash)";
+/// The class of the unseen window that hears about it (the test finds it by this name).
+const SESSION_CLASS: &str = "PhosphorSessionEnd";
+
+/// Windows shutting down, restarting or signing the user out ends every program with no word to it but two window
+/// messages, which winit doesn't pass on: Phosphor was gone with nothing in crash.log, and the next start called it
+/// a crash and sent a report (a 0.5.33 laptop, 2026-12-02: asleep an hour and a half, awake three seconds, gone).
+/// A window nobody sees, on a thread of its own, hears those messages and writes the line; going to sleep and
+/// waking are put in the session log, where a report shows them.
+fn watch_session() {
+    let _ = std::thread::Builder::new().name("session-end".into()).spawn(|| {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DispatchMessageW, GetMessageW, MSG, RegisterClassW, WNDCLASSW};
+        let class: Vec<u16> = SESSION_CLASS.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: a window class and a window made and used on this thread only; the strings outlive the calls; the
+        // message loop runs until the process ends.
+        unsafe {
+            let instance = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
+            let mut wc: WNDCLASSW = std::mem::zeroed();
+            wc.lpfnWndProc = Some(on_session_message);
+            wc.hInstance = instance;
+            wc.lpszClassName = class.as_ptr();
+            if RegisterClassW(&wc) == 0 {
+                return;
+            }
+            // A top-level window (never shown): message-only windows aren't told about the session ending.
+            let window = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), instance, std::ptr::null());
+            if window.is_null() {
+                return;
+            }
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                DispatchMessageW(&msg);
+            }
+        }
+    });
+}
+
+unsafe extern "system" fn on_session_message(window: windows_sys::Win32::Foundation::HWND, message: u32, w: usize, l: isize) -> isize {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION};
+    match message {
+        // "May the session end?" Yes: Phosphor never holds a shutdown up.
+        WM_QUERYENDSESSION => 1,
+        // It is ending (w = 0: it was called off).
+        WM_ENDSESSION if w != 0 => {
+            if let Some(mut log) = LOG.get() {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let mut line = [0u8; 200];
+                let n = super::first_line(&mut line, now, SESSION_END);
+                let _ = log.write_all(&line[..n]);
+                let _ = log.flush();
+            }
+            0
+        }
+        // 4 = going to sleep, 0x12 = awake again.
+        WM_POWERBROADCAST if w == 4 => {
+            log::info!("the computer is going to sleep");
+            1
+        }
+        WM_POWERBROADCAST if w == 0x12 => {
+            log::info!("the computer woke from sleep");
+            1
+        }
+        // SAFETY: the default handling of a message for this thread's own window.
+        _ => unsafe { DefWindowProcW(window, message, w, l) },
+    }
 }
 
 /// What crash.log says for an exception code.
@@ -158,6 +227,43 @@ mod tests {
         let mut name = [0u8; 128];
         let (n, base) = module_of(codes_and_numbers_read_as_they_should as fn() as usize, &mut name);
         assert!(n > 0 && base != 0 && std::str::from_utf8(&name[..n]).unwrap().to_lowercase().ends_with(".exe"));
+    }
+
+    /// Windows ending the session is written down: the unseen window is there, and the message it gets when the
+    /// session ends puts the line in the log (a session that was called off writes nothing).
+    #[test]
+    fn the_session_ending_is_written_down() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_ENDSESSION, WM_QUERYENDSESSION};
+        let log = std::env::temp_dir().join(format!("phosphor-session-test-{}.log", std::process::id()));
+        let _ = std::fs::remove_file(&log);
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(&log).unwrap();
+        assert!(LOG.set(file).is_ok(), "no other test in this program puts a log in");
+        watch_session();
+        let class: Vec<u16> = SESSION_CLASS.encode_utf16().chain(Some(0)).collect();
+        let mut window = std::ptr::null_mut();
+        for _ in 0..200 {
+            // SAFETY: looks a window up by its class name.
+            window = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+            if !window.is_null() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!window.is_null(), "the session window was made");
+        // SAFETY: sends this process's own window the messages Windows sends it.
+        unsafe {
+            assert_eq!(SendMessageW(window, WM_QUERYENDSESSION, 0, 0), 1, "never holds a shutdown up");
+            SendMessageW(window, WM_ENDSESSION, 0, 0);
+        }
+        let read = || std::fs::read_to_string(&log).unwrap_or_default();
+        assert!(!read().contains(SESSION_END), "a shutdown called off writes nothing");
+        // SAFETY: as above.
+        unsafe { SendMessageW(window, WM_ENDSESSION, 1, 0) };
+        let text = read();
+        let _ = std::fs::remove_file(&log);
+        let line = text.lines().find(|l| l.contains(SESSION_END)).unwrap_or("");
+        assert!(line.starts_with('['), "log: {text}");
+        assert!(crate::recovery::only_session_ends(&text), "log: {text}");
     }
 
     /// The other half of the test below: when asked to, crashes for real with the filter in.

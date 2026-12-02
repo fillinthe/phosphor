@@ -13,7 +13,9 @@ impl PhosphorApp {
         // "Send problem reports" on: the crash report goes by itself (once: this runs once per crash).
         // Not before the one-time notice has been answered: it waits for "Keep sharing".
         // An end from outside while it was still drawing: one report a day from a computer, not one each time.
-        if crate::recovery::only_live_ends(&crate::recovery::unreported_crash_log()) && !crate::recovery::live_end_may_report() {
+        // Windows shutting down or signing out isn't a crash: never reported.
+        let log = crate::recovery::unreported_crash_log();
+        if crate::recovery::only_session_ends(&log) || (crate::recovery::only_live_ends(&log) && !crate::recovery::live_end_may_report()) {
             crate::recovery::mark_crash_log_reported();
         } else if st.bug.send_problems && st.bug.notice_seen {
             crate::support::send_crash_report(st);

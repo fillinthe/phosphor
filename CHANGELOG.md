@@ -4,6 +4,13 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.36 (2026-12-02)
+
+- **Windows: shutting down is no longer called a crash.** When Windows shut down, restarted or signed you out with
+  Phosphor open, the next start said Phosphor had quit unexpectedly and sent a problem report. Your show still comes
+  back as it was; it just isn't treated as a crash anymore.
+- **Windows: sleep and wake are noted in the session log**, so a problem report from a computer that slept says so.
+
 ## 0.5.35 (2026-12-02)
 
 - **Mac: fixed the freeze after a file window closes.** After you opened or imported a file, or pressed Cancel,
