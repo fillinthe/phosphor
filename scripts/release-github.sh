@@ -109,10 +109,15 @@ fi
 # that the software does not freeze when a new update comes out"). Real keys: needs the screen unlocked.
 # SKIP_FREEZE_CHECK=1 only when the owner says so.
 if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
-  if ! sh scripts/freeze-check.sh dist/Phosphor.app/Contents/MacOS/Phosphor; then
+  # (The app as people get it: unpacked from the download; dist/Phosphor.app is gone once the disk image is made.)
+  FREEZE=$(mktemp -d)
+  ditto -xk dist/Phosphor-mac.zip "$FREEZE"
+  if ! sh scripts/freeze-check.sh "$FREEZE/Phosphor.app/Contents/MacOS/Phosphor"; then
+    rm -rf "$FREEZE"
     echo "The freeze check didn't pass (scripts/freeze-check.sh): nothing published." >&2
     exit 1
   fi
+  rm -rf "$FREEZE"
 fi
 # Unpack every download the ways people's computers do and check it opens (signature, Gatekeeper, libraries).
 CHECK=$(mktemp -d)
