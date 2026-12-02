@@ -105,6 +105,15 @@ if [ -n "$INTEL_RUN" ] && gh run download "$INTEL_RUN" -R fillinthe/phosphor -n 
   ASSETS="$ASSETS dist/intel/Phosphor-mac-intel.zip"
   echo "Adding the Intel Mac build from run $INTEL_RUN"
 fi
+# The Mac app must still answer after a file window closes, and Quit must end it (owner, 2026-12-02: "always check
+# that the software does not freeze when a new update comes out"). Real keys: needs the screen unlocked.
+# SKIP_FREEZE_CHECK=1 only when the owner says so.
+if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
+  if ! sh scripts/freeze-check.sh dist/Phosphor.app/Contents/MacOS/Phosphor; then
+    echo "The freeze check didn't pass (scripts/freeze-check.sh): nothing published." >&2
+    exit 1
+  fi
+fi
 # Unpack every download the ways people's computers do and check it opens (signature, Gatekeeper, libraries).
 CHECK=$(mktemp -d)
 for a in $ASSETS; do cp "$a" "$CHECK/"; done

@@ -104,6 +104,8 @@ struct WinitAppWrapper<T: WinitApp> {
     /// Windows whose last redraw never came: painted directly at their pace (like invisible ones) until a
     /// `RedrawRequested` arrives again (an occluded window macOS won't draw would otherwise get 4 frames a second).
     redraw_lost: std::collections::HashSet<WindowId>,
+    /// When each such window was last painted directly: its next paint waits `REDRAW_LOST_GAP` (see there).
+    lost_painted: HashMap<WindowId, Instant>,
     /// PHOSPHOR PATCH: the main window was closed and the app saved and destroyed; the loop ends at its next turn.
     closed: bool,
     /// When a missed redraw was last logged, and how many since.
@@ -114,6 +116,15 @@ struct WinitAppWrapper<T: WinitApp> {
 /// PHOSPHOR PATCH: how long an asked-for redraw may take before the window is painted directly (macOS).
 const REDRAW_OVERDUE: Duration = Duration::from_millis(250);
 
+/// PHOSPHOR PATCH: how long the loop is left to wait after a window whose redraws don't come was painted directly.
+/// Each such paint asks for the next one at once, and the app holds its frame rate with a sleep inside the paint, so
+/// the loop's timer was always overdue when the loop came to wait: macOS then handed it the timer every time and
+/// never the system's events. The window kept drawing (60 fps) and took no click or key, the lost redraw could not
+/// come back, and people ended Phosphor from outside (reports 2026-11-25 to 2026-12-02; seen 2026-12-02 after a
+/// file window was closed with Escape: sampled, the main thread never left the loop's observer). A real wait with
+/// nothing due lets the events in.
+const REDRAW_LOST_GAP: Duration = Duration::from_millis(12);
+
 impl<T: WinitApp> WinitAppWrapper<T> {
     /// PHOSPHOR PATCH: a window painted outside a `RedrawRequested`. One whose redraws don't come (macOS) says so
     /// while it's painted, so no picture is asked for where the screen won't give one (`skip_direct_paint`).
@@ -122,6 +133,9 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         super::winit_integration::DIRECT_PAINT.store(lost, std::sync::atomic::Ordering::Relaxed);
         let event_result = self.winit_app.run_ui_and_paint(event_loop, window_id);
         super::winit_integration::DIRECT_PAINT.store(false, std::sync::atomic::Ordering::Relaxed);
+        if lost {
+            self.lost_painted.insert(window_id, Instant::now());
+        }
         self.handle_event_result(event_loop, event_result);
     }
 
@@ -135,6 +149,7 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             in_about_to_wait: false,
             redraw_asked: HashMap::default(),
             redraw_lost: Default::default(),
+            lost_painted: HashMap::default(),
             closed: false,
             missed_logged: None,
             missed: 0,
@@ -249,6 +264,14 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             .retain(|window_id, repaint_time| {
                 if now < *repaint_time {
                     return true; // not yet ready
+                }
+                // PHOSPHOR PATCH (see `REDRAW_LOST_GAP`): a window painted directly a moment ago waits its gap.
+                if let Some(due) = self.lost_painted.get(window_id).map(|at| *at + REDRAW_LOST_GAP)
+                    && self.redraw_lost.contains(window_id)
+                    && now < due
+                {
+                    *repaint_time = due;
+                    return true;
                 }
 
                 if let Some(window) = self.winit_app.window(*window_id) {
@@ -517,6 +540,7 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
                 winit::event::WindowEvent::RedrawRequested => {
                     self.redraw_asked.remove(&window_id);
                     self.redraw_lost.remove(&window_id);
+                    self.lost_painted.remove(&window_id);
                     self.winit_app.run_ui_and_paint(event_loop, window_id)
                 }
                 _ => self.winit_app.window_event(event_loop, window_id, event),

@@ -6,6 +6,9 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 ## 0.5.35 (2026-12-02)
 
+- **Mac: fixed the freeze after a file window closes.** After you opened or imported a file, or pressed Cancel,
+  Phosphor could keep drawing but stop taking clicks and keys until it was forced to quit. The same could happen
+  when the window was covered or the screen was slow for a moment. Phosphor now keeps answering.
 - **Fixed: opening the Library in an area with every panel closed.** If you had closed all the panels of an area,
   the Library button did nothing and Phosphor reported an internal error. It now opens the Library there.
 - **Mac: Quit always quits.** Quitting could close the window and leave Phosphor running with nothing on screen,
