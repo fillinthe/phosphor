@@ -1444,6 +1444,18 @@ impl eframe::App for PhosphorApp {
         if !main {
             return;
         }
+        // PHOSPHOR_BENCH_CANCEL_FILE_WINDOW=secs: Cancel pressed in an open file window then, and what the windows
+        // look like 1, 3 and 8 s later (FILE_WINDOW lines).
+        if let Some(at) = std::env::var("PHOSPHOR_BENCH_CANCEL_FILE_WINDOW").ok().and_then(|s| s.parse::<f64>().ok()) {
+            let now = ctx.input(|i| i.time);
+            let step = ctx.data_mut(|d| *d.get_temp_mut_or_default::<u32>(egui::Id::new("bench_file_window")));
+            // (Two looks before: with PHOSPHOR_BENCH_ACTIVATE the first brings Phosphor to the front.)
+            let due = [2.0, 4.0, at, at + 1.0, at + 3.0, at + 8.0];
+            if (step as usize) < due.len() && now >= due[step as usize] {
+                println!("FILE_WINDOW at {now:.1} s: {}", crate::screens::file_windows(step == 2));
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("bench_file_window"), step + 1));
+            }
+        }
         bench_drag(run, ctx, raw);
         // `--clicks`: the next one whose time has come (one a frame).
         if let Some((at, when)) = run.cfg.clicks.first().cloned()

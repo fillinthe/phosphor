@@ -399,6 +399,66 @@ pub fn displays() -> Vec<Display> {
     Vec::new()
 }
 
+/// Bench (`PHOSPHOR_BENCH_CANCEL_FILE_WINDOW`): presses Cancel in a file window open on one of Phosphor's windows, the
+/// way the button does, and says what the windows look like: "sheets 1 cancelled 1 key 0/2". Without `cancel` it only
+/// looks. (Reports 2026-12-02: Phosphor stopped answering after a file window closed, also on Cancel.)
+#[cfg(target_os = "macos")]
+pub fn file_windows(cancel: bool) -> String {
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::NSArray;
+    let Some(app_class) = AnyClass::get(c"NSApplication") else { return String::new() };
+    let (mut sheets, mut cancelled, mut key, mut all) = (0, 0, 0, 0);
+    // SAFETY: AppKit calls on the main thread (the UI thread), on NSApp's own windows.
+    unsafe {
+        let app: Option<Retained<AnyObject>> = msg_send![app_class, sharedApplication];
+        let Some(app) = app else { return String::new() };
+        let windows: Option<Retained<NSArray<AnyObject>>> = msg_send![&*app, windows];
+        for w in windows.iter().flat_map(|a| a.iter()) {
+            let visible: bool = msg_send![&*w, isVisible];
+            if !visible {
+                continue;
+            }
+            all += 1;
+            let is_key: bool = msg_send![&*w, isKeyWindow];
+            key += is_key as u32;
+            let sheet: Option<Retained<AnyObject>> = msg_send![&*w, attachedSheet];
+            let Some(sheet) = sheet else { continue };
+            sheets += 1;
+            if cancel {
+                let can: bool = msg_send![&*sheet, respondsToSelector: objc2::sel!(cancel:)];
+                if can {
+                    let _: () = msg_send![&*sheet, cancel: std::ptr::null::<AnyObject>()];
+                } else {
+                    let _: () = msg_send![&*w, endSheet: &*sheet, returnCode: 0isize];
+                }
+                cancelled += 1;
+            }
+        }
+    }
+    // SAFETY: as above.
+    let (active, main) = unsafe {
+        let app: Option<Retained<AnyObject>> = msg_send![app_class, sharedApplication];
+        let Some(app) = app else { return String::new() };
+        if std::env::var_os("PHOSPHOR_BENCH_ACTIVATE").is_some() && !cancel && sheets == 0 {
+            let on: bool = msg_send![&*app, isActive];
+            if !on {
+                let _: () = msg_send![&*app, activateIgnoringOtherApps: true];
+            }
+        }
+        let active: bool = msg_send![&*app, isActive];
+        let main: Option<Retained<AnyObject>> = msg_send![&*app, mainWindow];
+        (active, main.is_some())
+    };
+    format!("sheets {sheets} cancelled {cancelled} key {key}/{all} app active {active} main window {main}")
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn file_windows(_cancel: bool) -> String {
+    String::new()
+}
+
 /// Puts the window titled `title` above the menu bar and Dock and keeps it out of Spaces
 /// (`cover`), or back to a normal window. Output windows fill a display this way instead of
 /// macOS full screen, which blacks out every other display when "Displays have separate

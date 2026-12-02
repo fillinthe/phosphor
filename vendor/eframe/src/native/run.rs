@@ -104,6 +104,8 @@ struct WinitAppWrapper<T: WinitApp> {
     /// Windows whose last redraw never came: painted directly at their pace (like invisible ones) until a
     /// `RedrawRequested` arrives again (an occluded window macOS won't draw would otherwise get 4 frames a second).
     redraw_lost: std::collections::HashSet<WindowId>,
+    /// PHOSPHOR PATCH: the main window was closed and the app saved and destroyed; the loop ends at its next turn.
+    closed: bool,
     /// When a missed redraw was last logged, and how many since.
     missed_logged: Option<Instant>,
     missed: u64,
@@ -133,6 +135,7 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             in_about_to_wait: false,
             redraw_asked: HashMap::default(),
             redraw_lost: Default::default(),
+            closed: false,
             missed_logged: None,
             missed: 0,
         }
@@ -198,6 +201,12 @@ impl<T: WinitApp> WinitAppWrapper<T> {
             EventResult::CloseRequested => {
                 // The windows need to be dropped whilst the event loop is running to allow for proper cleanup.
                 self.winit_app.save_and_destroy();
+                // PHOSPHOR PATCH: upstream now waits for one more window event to end the loop, and with the windows
+                // gone none may come: Quit closed the window and left Phosphor running with nothing on screen (seen
+                // 2026-12-02 on macOS 27, Quit by key with Phosphor in front). The loop is woken and ended from
+                // `new_events` instead.
+                self.closed = true;
+                event_loop.set_control_flow(ControlFlow::Poll);
                 event_result
             }
         });
@@ -465,6 +474,16 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
         if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
             log::trace!("Woke up to check next_repaint_time");
+        }
+
+        // PHOSPHOR PATCH: the main window was closed and everything saved (see `closed`): end the loop now.
+        if self.closed {
+            if self.run_and_return {
+                event_loop.exit();
+            } else {
+                std::process::exit(0);
+            }
+            return;
         }
 
         self.check_redraw_requests(event_loop);

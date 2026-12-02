@@ -8,6 +8,8 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 - **Fixed: opening the Library in an area with every panel closed.** If you had closed all the panels of an area,
   the Library button did nothing and Phosphor reported an internal error. It now opens the Library there.
+- **Mac: Quit always quits.** Quitting could close the window and leave Phosphor running with nothing on screen,
+  still in the Dock, until it was forced to quit. It now ends at once.
 
 ## 0.5.34 (2026-12-01)
 
