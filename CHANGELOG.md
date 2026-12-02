@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.35 (2026-12-02)
+
+- **Fixed: opening the Library in an area with every panel closed.** If you had closed all the panels of an area,
+  the Library button did nothing and Phosphor reported an internal error. It now opens the Library there.
+
 ## 0.5.34 (2026-12-01)
 
 - **Slow Macs: problem reports now say what was slow.** On some Intel Macs with two graphics cards Phosphor can

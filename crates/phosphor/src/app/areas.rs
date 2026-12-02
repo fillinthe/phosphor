@@ -31,6 +31,17 @@ pub(crate) fn library_open(dock: &DockState<crate::panels::Tab>) -> bool {
     dock.iter_all_tabs().any(|(_, t)| LIBRARY.contains(t))
 }
 
+/// Puts the Library in as a column on the left. An area with every panel closed has nothing to split (egui_dock
+/// panics on it: report 2026-12-01, "index out of bounds: the len is 0"): the Library becomes its only panels.
+pub(crate) fn open_library(dock: &mut DockState<crate::panels::Tab>) {
+    let surface = dock.main_surface_mut();
+    if surface.is_empty() {
+        *surface = egui_dock::Tree::new(LIBRARY.to_vec());
+    } else {
+        surface.split_left(NodeIndex::root(), 0.2, LIBRARY.to_vec());
+    }
+}
+
 impl PhosphorApp {
     /// Opens the Library as a column on the left of the current area, or closes it.
     pub(crate) fn toggle_library(&mut self) {
@@ -42,7 +53,7 @@ impl PhosphorApp {
             }
             self.detached.retain(|t| !LIBRARY.contains(t));
         } else {
-            self.dock.main_surface_mut().split_left(NodeIndex::root(), 0.2, LIBRARY.to_vec());
+            open_library(&mut self.dock);
         }
     }
 
@@ -80,5 +91,19 @@ mod tests {
         assert_eq!(area_of(Tab::Studio), Some(1));
         assert_eq!(area_of(Tab::Surface), Some(2));
         assert_eq!(area_of(Tab::Media), None, "the Library opens in any area");
+    }
+
+    #[test]
+    fn the_library_opens_in_an_area_with_every_panel_closed() {
+        let mut dock = DockState::new(vec![Tab::Preview]);
+        let path = dock.find_tab(&Tab::Preview).unwrap();
+        dock.remove_tab(path);
+        assert!(dock.main_surface().is_empty(), "closing the last panel leaves nothing to split");
+        open_library(&mut dock);
+        assert!(library_open(&dock));
+        // And beside what's there, as before.
+        let mut dock = DockState::new(vec![Tab::Preview]);
+        open_library(&mut dock);
+        assert!(library_open(&dock) && dock.find_tab(&Tab::Preview).is_some());
     }
 }
