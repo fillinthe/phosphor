@@ -587,6 +587,13 @@ fn canvas_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selecte
     // Other slices on this output, for "Copy its look to" (applied at the end, outside the borrow of this slice).
     let others: Vec<(u64, String)> = o.mapping.surfaces.iter().filter(|s| Some(s.id) != selected).map(|s| (s.id, s.name.clone())).collect();
     let mut copy_to: Vec<u64> = Vec::new();
+    // (Masks sit over the slices: the topmost one whose shape holds the pointer.)
+    let mask_here = {
+        let surfaces = &o.mapping.surfaces;
+        let masks = &o.mapping.masks;
+        let under = masks.iter().rev().find(|m| phosphor_engine::mapping::inside(&m.placed(surfaces).outline(), at));
+        under.or_else(|| selected.and_then(|id| masks.iter().find(|m| m.id == id))).map(|m| (m.id, m.name.clone()))
+    };
     if let Some(s) = selected.and_then(|id| o.mapping.surfaces.iter_mut().find(|s| s.id == id)) {
         crate::ui::heading(ui, &s.name);
         if !others.is_empty() {
@@ -724,18 +731,20 @@ fn canvas_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selecte
             ui.close();
         }
         ui.separator();
-    } else if let Some(m) = selected.and_then(|id| o.mapping.masks.iter().find(|m| m.id == id)) {
-        // The selected mask: a copy of it (to size down inside the first one, say), or gone.
-        crate::ui::heading(ui, &m.name);
-        let id = m.id;
-        if crate::ui::command(ui, label(icon::COPY, "Duplicate")).on_hover_text("A copy beside it, selected: drag it, or size it by the box around it").clicked() {
-            *action = Some(TreeAction::Duplicate(id));
-            ui.close();
-        }
-        if crate::ui::danger_button(ui, label(icon::TRASH, "Delete")).clicked() {
-            *action = Some(TreeAction::Delete(oid, id));
-            ui.close();
-        }
+    }
+    // The mask under the pointer (or the selected one): a copy of it (to size down inside the first one, say), or
+    // gone. The slice under the pointer keeps its own part of the menu above.
+    if let Some((id, name)) = mask_here {
+        ui.menu_button(label(icon::SELECTION, &format!("Mask: {}", crate::ui::short_name(&name, 24))), |ui| {
+            if crate::ui::command(ui, label(icon::COPY, "Duplicate")).on_hover_text("A copy beside it, selected: drag it, or size it by the box around it").clicked() {
+                *action = Some(TreeAction::Duplicate(id));
+                ui.close();
+            }
+            if crate::ui::danger_button(ui, label(icon::TRASH, "Delete")).clicked() {
+                *action = Some(TreeAction::Delete(oid, id));
+                ui.close();
+            }
+        });
         ui.separator();
     }
     if crate::ui::command(ui, label(icon::PLUS, "Add a slice here")).clicked() {
