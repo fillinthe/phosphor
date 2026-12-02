@@ -18,7 +18,8 @@ BIN="${1:-dist/Phosphor.app/Contents/MacOS/phosphor}"
 
 LOG="$(mktemp -t phosphor-freeze-check)"
 PROFILE="freezecheck$$"
-PHOSPHOR_PROFILE="$PROFILE" "$BIN" --bench 90 --keys "cmd+o@6" >"$LOG" 2>&1 &
+# (No update check: an older copy under test would replace itself with the newest release and pass as that one.)
+PHOSPHOR_NO_UPDATE_CHECK=1 PHOSPHOR_PROFILE="$PROFILE" "$BIN" --bench 90 --keys "cmd+o@6" >"$LOG" 2>&1 &
 PID=$!
 # (No "Terminated" line from the shell when the check ends the program itself.)
 disown 2>/dev/null || true
