@@ -7,6 +7,7 @@ mod bend;
 mod groups;
 mod shadow;
 mod transform;
+mod windows;
 pub use bend::{Bend, inside};
 pub use groups::SliceGroup;
 pub use transform::{CanvasShape, ShapeTransform, TransformPart};
@@ -1209,6 +1210,11 @@ impl crate::model::Choice for MaskShape {
 
 /// Triangles filling `outer` (minus `hole`), each vertex (x, y, darkness, 0).
 fn fill(outer: &[[f32; 2]], holes: &[&[[f32; 2]]], darkness: f32) -> Vec<[f32; 4]> {
+    fill_with(outer, holes, |_| darkness)
+}
+
+/// The same, each vertex's darkness asked of `darkness` (soft edges between joined windows).
+fn fill_with(outer: &[[f32; 2]], holes: &[&[[f32; 2]]], darkness: impl Fn([f32; 2]) -> f32) -> Vec<[f32; 4]> {
     let mut data: Vec<f64> = outer.iter().flat_map(|p| [p[0] as f64, p[1] as f64]).collect();
     let mut starts = Vec::new();
     for h in holes {
@@ -1216,7 +1222,12 @@ fn fill(outer: &[[f32; 2]], holes: &[&[[f32; 2]]], darkness: f32) -> Vec<[f32; 4
         data.extend(h.iter().flat_map(|p| [p[0] as f64, p[1] as f64]));
     }
     let Ok(idx) = earcutr::earcut(&data, &starts, 2) else { return Vec::new() };
-    idx.into_iter().map(|i| [data[i * 2] as f32, data[i * 2 + 1] as f32, darkness, 0.0]).collect()
+    idx.into_iter()
+        .map(|i| {
+            let p = [data[i * 2] as f32, data[i * 2 + 1] as f32];
+            [p[0], p[1], darkness(p), 0.0]
+        })
+        .collect()
 }
 
 /// The polygon moved `d` outward (negative = inward), corners mitred (limited, so sharp corners don't spike).
@@ -1404,6 +1415,21 @@ impl Mask {
         out
     }
 
+    /// An inverted mask's two outlines: inside the first the picture is fully clear, outside the second fully dark
+    /// (the same outline twice with a hard edge).
+    fn edge_rings(&self) -> Option<(Vec<[f32; 2]>, Vec<[f32; 2]>)> {
+        if self.points.len() < 3 {
+            return None;
+        }
+        let points = self.outline();
+        let width = self.feather.max(0.0);
+        if width <= 0.0 {
+            return Some((points.clone(), points));
+        }
+        let (a, b) = self.edge.band(width);
+        Some((offset_polygon(&points, a), offset_polygon(&points, b)))
+    }
+
     /// The solid shape's outline (for an inverted mask: the hole's), and the soft-edge band's triangles.
     fn edge_parts(&self) -> Option<(Vec<[f32; 2]>, Vec<[f32; 4]>)> {
         if self.points.len() < 3 {
@@ -1449,10 +1475,7 @@ pub fn masks_triangles(masks: &[Mask]) -> Vec<[f32; 4]> {
     let inverted: Vec<&Mask> = masks.iter().copied().filter(|m| m.invert).collect();
     let mut out: Vec<[f32; 4]> = masks.iter().filter(|m| !m.invert || inverted.len() == 1).flat_map(|m| m.triangles()).collect();
     if inverted.len() > 1 {
-        let parts: Vec<(Vec<[f32; 2]>, Vec<[f32; 4]>)> = inverted.iter().filter_map(|m| m.edge_parts()).collect();
-        let holes: Vec<&[[f32; 2]]> = parts.iter().map(|(h, _)| h.as_slice()).collect();
-        out.extend(fill(&around(&holes), &holes, 1.0));
-        out.extend(parts.into_iter().flat_map(|(_, band)| band));
+        out.extend(windows::windows_triangles(&inverted));
     }
     out
 }

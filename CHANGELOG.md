@@ -6,6 +6,9 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 ## 0.5.36 (2026-12-02)
 
+- **Fixed: two "only inside shows" masks that overlap.** With two inverted masks on one output, one inside the other
+  or crossing it, a black wedge cut through the picture and parts of it went missing. They now work as two windows
+  joined together, soft edges included. (Thank you for the careful report.)
 - **Mapping Studio: duplicate a mask.** Right-click a mask in the list or on the canvas and choose Duplicate: a copy
   with the same shape and soft edge appears beside it, selected. Drag the box around it to move or size it, for a
   smaller copy of a shape inside the first one. (Thank you for asking.)

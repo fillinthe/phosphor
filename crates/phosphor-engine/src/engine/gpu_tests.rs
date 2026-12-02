@@ -467,6 +467,57 @@ fn a_mask_on_a_slice_cuts_only_that_slice() {
     assert!(bottom.iter().all(|c| *c < 20), "a mask on no slice blacks out everything: {bottom:?}");
 }
 
+/// Two slices, each with its own inverted mask ("only inside shows"), one inside the other (a user's two hexagons,
+/// 2026-12-02): on its slice, each mask cuts that slice alone, so the outer picture shows around the inner one. The
+/// same two masks on no slice are two windows on the whole output, joined where one holds the other: every slice
+/// shows inside the bigger one, whole (the inner window used to come out with a black wedge through it).
+#[test]
+fn inverted_masks_on_two_slices_each_cut_their_own() {
+    let Some(mut engine) = test_engine() else { return };
+    let build = |on_slices: bool| {
+        let mut comp = Composition { width: 64, height: 64, next_id: 100, ..Default::default() };
+        comp.layers.push(LayerState { id: 1, source: SourceSpec::Generator("solid".into()), generator_values: vec![0.0, 1.0, 0.0], in_mix: false, ..Default::default() });
+        comp.layers.push(LayerState { id: 2, source: SourceSpec::Generator("solid".into()), generator_values: vec![0.0, 0.0, 1.0], in_mix: false, ..Default::default() });
+        let out = comp.add_output();
+        let (a, b, ma, mb) = (comp.new_id(), comp.new_id(), comp.new_id(), comp.new_id());
+        let o = comp.outputs.iter_mut().find(|o| o.id == out).unwrap();
+        let s = o.mapping.add_surface(a);
+        (s.corners, s.layer) = ([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], Some(1));
+        let s = o.mapping.add_surface(b);
+        (s.corners, s.layer) = ([[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]], Some(2));
+        // The outer mask: 10% in from the output's edges. The inner one: 25% in from its slice's edges (0.4..0.6).
+        let outer = vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+        if on_slices {
+            let m = o.mapping.add_mask_on(ma, a).unwrap();
+            (m.points, m.invert) = (outer, true);
+            let m = o.mapping.add_mask_on(mb, b).unwrap();
+            (m.points, m.invert) = (vec![[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]], true);
+        } else {
+            o.mapping.masks.push(crate::mapping::Mask { id: ma, points: outer, invert: true, ..Default::default() });
+            o.mapping.masks.push(crate::mapping::Mask { id: mb, points: vec![[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]], invert: true, ..Default::default() });
+        }
+        o.mapping.enabled = true;
+        (comp, out)
+    };
+    let mut look = |on_slices: bool| {
+        let (comp, out) = build(on_slices);
+        engine.render(&comp, 0.0, &ModInputs::default());
+        let (w, h, px) = engine.read_output_of(out).expect("output");
+        let at = |x: f32, y: f32| { let i = (((y * h as f32) as u32 * w + (x * w as f32) as u32) * 4) as usize; [px[i], px[i + 1], px[i + 2]] };
+        // Centre, the inner slice outside its mask, the outer slice around the inner one, the output's very edge.
+        [at(0.5, 0.5), at(0.34, 0.5), at(0.2, 0.5), at(0.03, 0.5)]
+    };
+    let [centre, rim, around, edge] = look(true);
+    assert!(centre[2] > 200 && centre[1] < 30, "the inner slice inside its mask: {centre:?}");
+    assert!(rim[1] > 200 && rim[2] < 30, "the inner slice outside its mask is cut away: the outer one shows there: {rim:?}");
+    assert!(around[1] > 200 && around[2] < 30, "the outer slice inside its own mask: {around:?}");
+    assert!(edge.iter().all(|c| *c < 20), "the outer slice outside its mask: {edge:?}");
+    let [centre, rim, around, edge] = look(false);
+    assert!(centre[2] > 200 && rim[2] > 200, "on no slice: the inner slice shows whole inside the bigger window: {centre:?} {rim:?}");
+    assert!(around[1] > 200 && around[2] < 30, "on no slice: the outer slice round it: {around:?}");
+    assert!(edge.iter().all(|c| *c < 20), "on no slice: dark outside both windows: {edge:?}");
+}
+
 /// Blackout: a mapped output, its backdrop included, fades to black over the blackout time and back.
 #[test]
 fn blackout_takes_every_output_to_black_and_back() {
