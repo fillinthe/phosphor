@@ -90,9 +90,9 @@ fn effects_list_body(ui: &mut egui::Ui, heading: &str, empty: &str, effects: &mu
                 handle.dnd_set_drag_payload(FxDrag(fx.id));
                 handle.on_hover_text("Drag to reorder");
                 let locked = is_locked(ui, &ControlTarget::EffectEnabled(fx.id));
-                // (The name gets what's left after the four buttons on the right: a long name is cut short, whole
+                // (The name gets what's left after the five buttons on the right: a long name is cut short, whole
                 // on hover, instead of running under them.)
-                let reserve = 4.0 * (crate::ui::CONTROL_H + ui.spacing().item_spacing.x) + if fx.mix < 0.999 { 44.0 } else { 0.0 };
+                let reserve = 5.0 * (crate::ui::CONTROL_H + ui.spacing().item_spacing.x) + if fx.mix < 0.999 { 44.0 } else { 0.0 };
                 let room = (ui.available_width() - reserve).max(60.0);
                 let on = ui.allocate_ui_with_layout(egui::vec2(room, crate::ui::CONTROL_H), egui::Layout::left_to_right(egui::Align::Center), |ui| crate::ui::toggle_locked(ui, &mut fx.enabled, desc.name, locked)).inner;
                 mapped_badge(ui, &on, &ControlTarget::EffectEnabled(fx.id));
@@ -135,6 +135,10 @@ fn effects_list_body(ui: &mut egui::Ui, heading: &str, empty: &str, effects: &mu
                     if crate::ui::small_command(ui, icon::ARROW_UP).on_hover_text("Earlier in the chain").clicked() && i > 0 {
                         swap = Some((i, i - 1));
                     }
+                    let fx_id = fx.id;
+                    let locks: Vec<bool> = (0..desc.params.len()).map(|index| is_locked(ui, &ControlTarget::EffectParam { effect: fx_id, index })).collect();
+                    let settings = crate::ui::Settings { values: &mut fx.values, mods: &mut fx.mods, mix: (!is_locked(ui, &ControlTarget::EffectMix(fx_id))).then_some(&mut fx.mix), blend: Some(&mut fx.blend) };
+                    crate::ui::presets_menu(ui, desc, settings, |i| locks[i]);
                     // Before / after: the picture without this one effect while the button is held.
                     let key = egui::Id::new(("fx_compare", fx.id));
                     let was: Option<bool> = ui.ctx().data(|d| d.get_temp(key));

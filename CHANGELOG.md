@@ -4,6 +4,18 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.42 (2026-12-03)
+
+- Presets on every effect and generator: the bookmark button on an effect (Inspector), beside a generator's name and
+  in the Effects and Sources panels. Save an effect's settings under a name (its values, motion, mix and blend) and
+  use them again in any project. Locked settings stay as they are. Yours go along with your account copy.
+- Nearly 100 ready-made presets, many of them moving with the beat or the sound.
+- The Update window stays in the middle of Phosphor, also when the window changes size after it came up (it was left
+  over at the left); drag it to put it elsewhere.
+- Eight new effects: Melt, Prism, Contours, Hologram, Glass Tiles, Heat Haze, Oil Paint, Woven.
+- Nine new generators: Silk, Northern Lights, Caustics, Beam Fan, Horizon Grid, Lava, Hex Pulse, Kaleido Bloom and
+  Sound Halo (a ring that moves with the sound).
+
 ## 0.5.41 (2026-12-03)
 
 - Cues: a clip's own effects come back when a cue brings the clip back. Before, they were gone after another cue had

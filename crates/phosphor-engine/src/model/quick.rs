@@ -44,6 +44,10 @@ const PLAIN_GENERATORS: &[&str] = &["checker", "color_bars", "solid"];
 /// Effects that look good dropped on anything (no keys, thresholds or heavy stylizers).
 pub const LIVELY_EFFECTS: &[&str] = &[
     "kaleidoscope",
+    "melt",
+    "prism",
+    "contours",
+    "glass_tiles",
     "mirror",
     "glow",
     "edge_glow",

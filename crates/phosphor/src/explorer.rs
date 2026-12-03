@@ -144,6 +144,8 @@ fn picked_setup_header(ui: &mut egui::Ui, ex: &mut ExplorerState, desc: &'static
     if desc.params.is_empty() && ex.sources {
         return;
     }
+    let settings = crate::ui::Settings { values: &mut ex.picked_values, mods: &mut ex.picked_mods, mix: (!ex.sources).then_some(&mut ex.picked_mix), blend: None };
+    crate::ui::presets_menu(ui, desc, settings, |_| false);
     let changed = ex.picked_values != desc.defaults() || ex.picked_mix != 1.0 || !ex.picked_mods.is_empty();
     if changed && crate::ui::small_command(ui, icon::ARROW_COUNTER_CLOCKWISE).on_hover_text("Reset the settings to the effect's defaults").clicked() {
         ex.picked_values = desc.defaults();

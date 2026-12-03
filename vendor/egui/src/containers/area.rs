@@ -336,6 +336,11 @@ impl Area {
         self.movable(false)
     }
 
+    /// PHOSPHOR PATCH: the position asked for this frame (`current_pos`), if any.
+    pub(crate) fn asked_pos(&self) -> Option<Pos2> {
+        self.new_pos
+    }
+
     pub(crate) fn get_pivot(&self) -> Align2 {
         if let Some((pivot, _)) = self.anchor {
             pivot

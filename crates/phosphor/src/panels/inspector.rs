@@ -262,7 +262,12 @@ pub(crate) fn layer_editor(ui: &mut egui::Ui, layer: &mut LayerState, media: &La
         if let SourceSpec::Generator(id) = &layer.source
             && let Some(desc) = shaders::generator(id)
         {
-            crate::ui::heading(ui, format!("Generator · {}", desc.name));
+            crate::ui::toolbar(ui, |ui| {
+                crate::ui::heading(ui, format!("Generator · {}", desc.name));
+                let locks: Vec<bool> = (0..desc.params.len()).map(|index| crate::ui::is_locked(ui, &ControlTarget::GeneratorParam { layer: layer.id, index })).collect();
+                let settings = crate::ui::Settings { values: &mut layer.generator_values, mods: &mut layer.generator_mods, mix: None, blend: None };
+                crate::ui::presets_menu(ui, desc, settings, |i| locks[i]);
+            });
             for (i, p) in desc.params.iter().enumerate() {
                 param_slider(ui, &mut layer.generator_values, &mut layer.generator_mods, i, p, Some(ControlTarget::GeneratorParam { layer: layer.id, index: i }));
             }

@@ -38,6 +38,8 @@ mod merge;
 mod timeline;
 pub use timeline::{Ease, Event, Key, LookChange, Marker, MarkerKind, SoundTrack, Step, Timeline, Track};
 mod multi_edit;
+mod shader_presets;
+pub use shader_presets::{ShaderPreset, builtin_presets};
 mod templates;
 pub use templates::TEMPLATES;
 pub use merge::Merged;

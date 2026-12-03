@@ -10,22 +10,17 @@ pub(crate) fn tool_window(ctx: &egui::Context, title: &str, open: &mut bool, det
     tool_window_placed(ctx, title, open, detached, width, false, body);
 }
 
-/// `tool_window`; `centred` = it comes up in the middle of the app every time it opens, wherever it was left (a
-/// window that asks for something, like the update that's ready: it was opening where it was last dragged, half
-/// over the Library; owner 2026-11-30). It can still be dragged away while it's open.
+/// `tool_window`; `centred` = it's in the middle of the app every time it opens, wherever it was left, and stays there
+/// (also when the app's window changes size under it: restored, maximized or sent full screen just after the update
+/// window came up, it was left over at the left; owner 2026-12-03) until it's dragged or resized by hand.
 pub(crate) fn tool_window_placed(ctx: &egui::Context, title: &str, open: &mut bool, detached: &mut bool, width: f32, centred: bool, body: impl FnOnce(&mut egui::Ui)) {
-    let shown_id = egui::Id::new(("tool_window_shown", title));
+    // Moved by hand since it opened.
+    let moved_id = egui::Id::new(("tool_window_moved", title));
     if !*open {
-        if centred {
-            ctx.data_mut(|d| d.remove::<bool>(shown_id));
-        }
+        ctx.data_mut(|d| d.remove::<bool>(moved_id));
         return;
     }
-    // The first frame of this opening.
-    let just_opened = centred && !ctx.data(|d| d.get_temp::<bool>(shown_id).unwrap_or(false));
-    if centred {
-        ctx.data_mut(|d| d.insert_temp(shown_id, true));
-    }
+    let middle = centred && !ctx.data(|d| d.get_temp::<bool>(moved_id).unwrap_or(false));
     let mut body = Some(body);
     if *detached {
         let id = egui::ViewportId::from_hash_of(("phosphor_tool", title));
@@ -62,10 +57,10 @@ pub(crate) fn tool_window_placed(ctx: &egui::Context, title: &str, open: &mut bo
     }
     let mut still_open = true;
     let mut window = crate::ui::dialog(ctx, title).open(&mut still_open).collapsible(false).resizable(true).default_width(width);
-    if just_opened {
+    if middle {
         window = window.current_pos(ctx.content_rect().center());
     }
-    window.show(ctx, |ui| {
+    let shown = window.show(ctx, |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             if crate::ui::small_command(ui, icon::ARROW_SQUARE_OUT).on_hover_text("Open in its own window (drag it to another screen)").clicked() {
                 *detached = true;
@@ -75,5 +70,12 @@ pub(crate) fn tool_window_placed(ctx: &egui::Context, title: &str, open: &mut bo
             body(ui);
         }
     });
+    if middle && let Some(w) = shown {
+        // (From the press on: a drag moves it by the pointer's steps, so the first ones mustn't be lost.)
+        let by_hand = ctx.input(|i| i.pointer.any_down() && i.pointer.press_origin().is_some_and(|p| w.response.rect.expand(6.0).contains(p)));
+        if by_hand {
+            ctx.data_mut(|d| d.insert_temp(moved_id, true));
+        }
+    }
     *open = still_open;
 }

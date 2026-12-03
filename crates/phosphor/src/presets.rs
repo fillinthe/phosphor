@@ -49,6 +49,12 @@ impl PresetStore {
         Self { user: Vec::new(), loaded: false, folder: "boxes", ext: "box", builtin: &[] }
     }
 
+    /// One effect's or generator's settings (`phosphor_engine::ShaderPreset`): the Presets menu on each. The ready-made
+    /// ones are the engine's (`builtin_presets`).
+    pub fn settings() -> Self {
+        Self { user: Vec::new(), loaded: false, folder: "shader-presets", ext: "preset", builtin: &[] }
+    }
+
     /// Output + mapping setups per venue (Mapping panel).
     pub fn venues() -> Self {
         Self { user: Vec::new(), loaded: false, folder: "venues", ext: "venue", builtin: &[] }
@@ -68,12 +74,13 @@ impl PresetStore {
     }
 
     /// Every kind of named save, by the key used in the account copy.
-    pub fn all_kinds() -> [(&'static str, PresetStore); 8] {
+    pub fn all_kinds() -> [(&'static str, PresetStore); 9] {
         [
             ("looks", Self::looks()),
             ("layers", Self::layers()),
             ("chains", Self::chains()),
             ("boxes", Self::boxes()),
+            ("settings", Self::settings()),
             ("venues", Self::venues()),
             ("surfaces", Self::surfaces()),
             ("mappings", Self::mappings()),

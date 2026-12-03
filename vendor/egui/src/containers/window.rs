@@ -619,7 +619,10 @@ impl Window<'_> {
                     });
                 }
             }
-            area::AreaState::load(ctx, area.id).and_then(|s| s.pivot_pos)
+            // PHOSPHOR PATCH: a position asked for this frame (`current_pos`) wins; upstream put the remembered one back,
+            // so it was ignored for any window egui knew already (the Update window reopened where it was last left).
+            area.asked_pos()
+                .or_else(|| area::AreaState::load(ctx, area.id).and_then(|s| s.pivot_pos))
         } else {
             None
         };

@@ -454,6 +454,14 @@ pub const EFFECTS: &[ShaderDesc] = &[
         entry: "fx_strobe",
         params: &[p("Rate (Hz)", 0.5, 30.0, 8.0), p("Duty", 0.05, 0.95, 0.5)],
     },
+    ShaderDesc { id: "melt", name: "Melt", entry: "fx_melt", params: &[p("Amount", 0.0, 0.2, 0.04), p("Scale", 0.5, 8.0, 2.5), p("Speed", 0.0, 3.0, 0.5), p("Drip", 0.0, 0.4, 0.05)] },
+    ShaderDesc { id: "prism", name: "Prism", entry: "fx_prism", params: &[p("Spread", 0.0, 0.6, 0.12), p("Twist", -1.0, 1.0, 0.08), p("Center X", 0.0, 1.0, 0.5), p("Center Y", 0.0, 1.0, 0.5)] },
+    ShaderDesc { id: "contours", name: "Contours", entry: "fx_contours", params: &[p("Lines", 2.0, 40.0, 12.0), p("Width", 0.5, 6.0, 1.5), p("Drift", -2.0, 2.0, 0.2), p("Hue", 0.0, 1.0, 0.5), p("Picture", 0.0, 1.0, 0.15)] },
+    ShaderDesc { id: "hologram", name: "Hologram", entry: "fx_hologram", params: &[p("Lines", 10.0, 300.0, 90.0), p("Hue", 0.0, 1.0, 0.52), p("Flicker", 0.0, 1.0, 0.4), p("Split", 0.0, 0.03, 0.004), p("Amount", 0.0, 1.0, 1.0)] },
+    ShaderDesc { id: "glass_tiles", name: "Glass Tiles", entry: "fx_glass_tiles", params: &[p("Tiles", 2.0, 60.0, 12.0), p("Bend", -2.0, 2.0, 1.0), p("Edge", 0.0, 1.0, 0.35), p("Turn", 0.0, 1.0, 0.0)] },
+    ShaderDesc { id: "heat_haze", name: "Heat Haze", entry: "fx_heat_haze", params: &[p("Amount", 0.0, 0.1, 0.015), p("Scale", 2.0, 40.0, 10.0), p("Speed", 0.0, 4.0, 1.0), p("Rise", 0.0, 1.0, 0.5)] },
+    ShaderDesc { id: "oil_paint", name: "Oil Paint", entry: "fx_oil_paint", params: &[p("Brush (px)", 1.0, 30.0, 8.0), p("Color", 0.0, 2.0, 1.2)] },
+    ShaderDesc { id: "woven", name: "Woven", entry: "fx_woven", params: &[p("Threads", 10.0, 200.0, 60.0), p("Depth", 0.0, 1.0, 0.8), p("Gap", 0.0, 0.5, 0.1)] },
 ];
 
 pub const GENERATORS: &[ShaderDesc] = &[
@@ -553,6 +561,15 @@ pub const GENERATORS: &[ShaderDesc] = &[
         entry: "gen_solid",
         params: &[p("Red", 0.0, 1.0, 1.0), p("Green", 0.0, 1.0, 1.0), p("Blue", 0.0, 1.0, 1.0)],
     },
+    ShaderDesc { id: "silk", name: "Silk", entry: "gen_silk", params: &[p("Scale", 0.5, 6.0, 2.0), p("Speed", 0.0, 2.0, 0.3), p("Folds", 0.5, 8.0, 2.0), p("Hue", 0.0, 1.0, 0.6), p("Color spread", 0.0, 1.0, 0.25)] },
+    ShaderDesc { id: "northern", name: "Northern Lights", entry: "gen_northern", params: &[p("Curtains", 1.0, 6.0, 4.0), p("Speed", 0.0, 3.0, 0.6), p("Height", 0.05, 0.8, 0.28), p("Hue", 0.0, 1.0, 0.36), p("Brightness", 0.0, 2.0, 1.0)] },
+    ShaderDesc { id: "caustics", name: "Caustics", entry: "gen_caustics", params: &[p("Scale", 1.0, 20.0, 6.0), p("Speed", 0.0, 3.0, 0.6), p("Sharpness", 1.0, 16.0, 8.0), p("Hue", 0.0, 1.0, 0.52), p("Saturation", 0.0, 1.0, 0.8)] },
+    ShaderDesc { id: "beam_fan", name: "Beam Fan", entry: "gen_beam_fan", params: &[p("Beams", 1.0, 24.0, 9.0), p("Spread", 0.2, 3.0, 1.8), p("Speed", 0.0, 4.0, 0.8), p("Width", 0.002, 0.06, 0.01), p("Hue", 0.0, 1.0, 0.55), p("Haze", 0.0, 1.0, 0.6)] },
+    ShaderDesc { id: "horizon", name: "Horizon Grid", entry: "gen_horizon", params: &[p("Speed", -4.0, 4.0, 1.0), p("Lines", 0.5, 6.0, 2.0), p("Horizon", 0.2, 0.8, 0.52), p("Hue", 0.0, 1.0, 0.87), p("Sun", 0.0, 1.5, 1.0), p("Glow", 0.0, 2.0, 1.0)] },
+    ShaderDesc { id: "lava", name: "Lava", entry: "gen_lava", params: &[p("Blobs", 1.0, 16.0, 9.0), p("Size", 0.02, 0.25, 0.1), p("Speed", 0.0, 3.0, 0.8), p("Hue", 0.0, 1.0, 0.02), p("Edge", 0.01, 0.6, 0.08)] },
+    ShaderDesc { id: "hex_pulse", name: "Hex Pulse", entry: "gen_hex_pulse", params: &[p("Size", 2.0, 40.0, 12.0), p("Speed", -3.0, 3.0, 0.5), p("Wave", 0.0, 6.0, 1.5), p("Hue", 0.0, 1.0, 0.5), p("Gap", 0.0, 0.4, 0.08), p("Random", 0.0, 1.0, 0.15)] },
+    ShaderDesc { id: "kaleido_bloom", name: "Kaleido Bloom", entry: "gen_kaleido_bloom", params: &[p("Petals", 2.0, 16.0, 6.0), p("Speed", 0.0, 3.0, 0.6), p("Zoom", 0.3, 4.0, 1.8), p("Detail", 1.0, 6.0, 4.0), p("Hue", 0.0, 1.0, 0.7)] },
+    ShaderDesc { id: "sound_halo", name: "Sound Halo", entry: "gen_sound_halo", params: &[p("Radius", 0.05, 0.45, 0.22), p("Height", 0.0, 1.0, 0.35), p("Thickness", 0.002, 0.05, 0.008), p("Hue", 0.0, 1.0, 0.5), p("Glow", 0.0, 2.0, 0.8), p("Spin", -0.5, 0.5, 0.03)] },
 ];
 
 /// Effects whose entry point is really a sequence of passes. The last pass may read the chain's
@@ -957,6 +974,23 @@ pub fn info(id: &str) -> (&'static str, &'static str) {
         "hide_face" => ("Tracking", "Pixelates, blurs or blacks out a face: with face tracking on, it follows the face (Modulators › Video tracking › Hide faces)"),
         "starfield" | "lines" => ("Motion", "Moving lines and points"),
         "particles" => ("Motion", "A fountain of glowing particles from one point (map the emitter to a hand or the mouse)"),
+        "melt" => ("Distort", "The picture flows like thick liquid"),
+        "prism" => ("Distort", "Colors fan out, like light through glass"),
+        "glass_tiles" => ("Distort", "Seen through a wall of glass blocks"),
+        "heat_haze" => ("Distort", "Hot air shimmering"),
+        "contours" => ("Stylize", "Glowing height lines drawn through the brightness"),
+        "oil_paint" => ("Stylize", "Brush strokes"),
+        "woven" => ("Stylize", "The picture as cloth, threads over and under"),
+        "hologram" => ("Retro", "A projected, tinted, flickering picture"),
+        "silk" => ("Patterns", "Slow folds of colored cloth"),
+        "lava" => ("Patterns", "Soft blobs that meet and part"),
+        "caustics" => ("Patterns", "Sunlight on the floor of a pool"),
+        "northern" => ("Patterns", "Hanging curtains of light"),
+        "hex_pulse" => ("Patterns", "A wall of hexagons lighting up in waves"),
+        "kaleido_bloom" => ("Patterns", "A folding flower of light"),
+        "beam_fan" => ("Motion", "A fan of moving light beams in haze"),
+        "horizon" => ("Motion", "A glowing floor grid running to the horizon under a sun"),
+        "sound_halo" => ("Motion", "A ring pushed outward by the sound"),
         _ => ("Other", ""),
     }
 }
@@ -994,6 +1028,7 @@ pub(crate) fn wgsl_source() -> String {
         include_str!("shaders/composite.wgsl"),
         include_str!("shaders/effects.wgsl"),
         include_str!("shaders/generators.wgsl"),
+        include_str!("shaders/extras.wgsl"),
         include_str!("shaders/mapping.wgsl"),
         include_str!("shaders/ruttetra.wgsl"),
         include_str!("shaders/points.wgsl"),

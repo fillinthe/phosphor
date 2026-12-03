@@ -1572,3 +1572,78 @@ fn one_off_reads_come_back_later_and_match() {
     let i = ((y * w + x) * 4) as usize;
     assert_eq!(got[1].rgba, whole[i..i + 4].to_vec());
 }
+
+/// The generators and effects of extras.wgsl draw something: not one flat color, nothing left out, and generators move.
+/// `PHOSPHOR_EXTRAS_SHEET=folder` also writes each as a PPM picture (every ready-made preset too) for looking at.
+#[test]
+fn the_extra_shaders_draw_something() {
+    let Some(mut engine) = test_engine() else { return };
+    let sheet = std::env::var("PHOSPHOR_EXTRAS_SHEET").ok();
+    let (w, h) = if sheet.is_some() { (480, 270) } else { (160, 90) };
+    let mods = ModInputs::default();
+    let save = |name: &str, w: u32, h: u32, px: &[u8]| {
+        if let Some(dir) = &sheet {
+            let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+            out.extend(px.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+            std::fs::write(format!("{dir}/{}.ppm", name.replace([' ', '/'], "_")), out).unwrap();
+        }
+    };
+    let spread = |px: &[u8]| {
+        let l = |p: &[u8]| p[0].max(p[1]).max(p[2]) as i32;
+        let (mut lo, mut hi) = (255, 0);
+        for p in px.chunks_exact(4) {
+            lo = lo.min(l(p));
+            hi = hi.max(l(p));
+        }
+        hi - lo
+    };
+    let mut bad = Vec::new();
+    for id in ["silk", "northern", "caustics", "beam_fan", "horizon", "lava", "hex_pulse", "kaleido_bloom", "sound_halo"] {
+        let d = crate::shaders::generator(id).unwrap();
+        let presets = std::iter::once(None).chain(crate::builtin_presets(d).into_iter().map(Some));
+        for p in presets.take(if sheet.is_some() { 9 } else { 1 }) {
+            let mut comp = Composition { width: w, height: h, ..Default::default() };
+            let mut l = LayerState { id: 40, source: SourceSpec::Generator(id.into()), generator_values: d.defaults(), ..Default::default() };
+            if let Some(p) = &p {
+                p.apply(d, &mut l.generator_values, &mut l.generator_mods, |_| false);
+            }
+            comp.layers.push(l);
+            engine.render(&comp, 2.0, &mods);
+            let (_, _, a) = engine.read_output().unwrap();
+            engine.render(&comp, 3.1, &mods);
+            let (_, _, b) = engine.read_output().unwrap();
+            save(&format!("gen_{id}_{}", p.map_or("default".into(), |p| p.name)), w, h, &b);
+            if spread(&b) < 60 {
+                bad.push(format!("{id}: flat ({})", spread(&b)));
+            }
+            if id != "sound_halo" && a == b {
+                bad.push(format!("{id}: stands still"));
+            }
+        }
+    }
+    for id in ["melt", "prism", "contours", "hologram", "glass_tiles", "heat_haze", "oil_paint", "woven"] {
+        let d = crate::shaders::effect(id).unwrap();
+        for p in std::iter::once(None).chain(crate::builtin_presets(d).into_iter().map(Some)) {
+            let mut comp = Composition { width: w, height: h, ..Default::default() };
+            let base = crate::shaders::generator("voronoi").unwrap();
+            let mut l = LayerState { id: 41, source: SourceSpec::Generator("voronoi".into()), generator_values: base.defaults(), ..Default::default() };
+            comp.layers.push(l.clone());
+            engine.render(&comp, 2.0, &mods);
+            let (_, _, plain) = engine.read_output().unwrap();
+            let mut fx = comp.new_effect(id).unwrap();
+            if let Some(p) = &p {
+                p.apply(d, &mut fx.values, &mut fx.mods, |_| false);
+            }
+            l.effects.push(fx);
+            comp.layers[0] = l;
+            engine.render(&comp, 2.0, &mods);
+            let (_, _, px) = engine.read_output().unwrap();
+            let name = p.map_or("default".to_string(), |p| p.name);
+            save(&format!("fx_{id}_{name}"), w, h, &px);
+            if spread(&px) < 60 || px == plain {
+                bad.push(format!("{id} {name}: flat or changes nothing"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

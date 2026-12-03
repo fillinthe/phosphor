@@ -394,6 +394,7 @@ impl Engine {
         gpu.prewarm();
         // Built-in audio visualizers read the live audio pictures at texture slot 1.
         crate::shaders::set_audio_slots("gen_spectrum", vec![(1, crate::shaders::AudioTexture::Fft)]);
+        crate::shaders::set_audio_slots("gen_sound_halo", vec![(1, crate::shaders::AudioTexture::Fft)]);
         crate::shaders::set_audio_slots("gen_waveform", vec![(1, crate::shaders::AudioTexture::Wave)]);
         let gpu_timer = timing::GpuTimer::new(&gpu.device, &gpu.queue);
         Self {
