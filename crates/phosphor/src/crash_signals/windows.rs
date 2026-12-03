@@ -233,7 +233,7 @@ mod tests {
     /// session ends puts the line in the log (a session that was called off writes nothing).
     #[test]
     fn the_session_ending_is_written_down() {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SendMessageW, WM_ENDSESSION, WM_QUERYENDSESSION};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, SendMessageW, WM_ENDSESSION, WM_QUERYENDSESSION};
         let log = std::env::temp_dir().join(format!("phosphor-session-test-{}.log", std::process::id()));
         let _ = std::fs::remove_file(&log);
         let file = std::fs::OpenOptions::new().create(true).append(true).open(&log).unwrap();
@@ -242,8 +242,18 @@ mod tests {
         let class: Vec<u16> = SESSION_CLASS.encode_utf16().chain(Some(0)).collect();
         let mut window = std::ptr::null_mut();
         for _ in 0..200 {
-            // SAFETY: looks a window up by its class name.
-            window = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+            // This process's own: the crash test's child process (the same program, at the same time) has one too.
+            // SAFETY: looks windows up by their class name, and whose they are.
+            window = unsafe {
+                let mut w = std::ptr::null_mut();
+                loop {
+                    w = FindWindowExW(std::ptr::null_mut(), w, class.as_ptr(), std::ptr::null());
+                    let mut pid = 0;
+                    if w.is_null() || (GetWindowThreadProcessId(w, &mut pid) != 0 && pid == std::process::id()) {
+                        break w;
+                    }
+                }
+            };
             if !window.is_null() {
                 break;
             }
