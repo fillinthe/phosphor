@@ -54,8 +54,9 @@ impl PhosphorApp {
             crate::ui::toolbar(ui, |ui| {
                 ui.label("Name");
                 let r = ui.text_edit_singleline(&mut draft.0);
+                // (Asked before the focus is taken back: Enter lets go of the field, and it never read as let go.)
+                save = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !draft.0.trim().is_empty();
                 r.request_focus();
-                save = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             });
             crate::ui::toggle(ui, &mut draft.1, "Open with this layout when Phosphor starts");
             if self.layouts.saved.iter().any(|l| l.name == draft.0.trim()) {
