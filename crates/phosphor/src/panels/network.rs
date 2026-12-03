@@ -66,7 +66,7 @@ pub(crate) fn network(ui: &mut egui::Ui, st: &mut State) {
         crate::ui::heading_help(ui, format!("{} Phone / tablet remote", icon::DEVICE_MOBILE), "Scan with your phone or iPad camera: faders, clips, tap tempo and the selected layer's controls, synced both ways. On the phone, Share › Add to Home Screen keeps it as an app with Phosphor's icon, full screen.");
         ui.horizontal(|ui| {
             crate::ui::toggle(ui, require_password, label(icon::LOCK, "Password to control"))
-                .on_hover_text("Without it, people who open the link can only watch the output. Another Phosphor that follows this show needs it too");
+                .on_hover_text("On: controlling from the remote link needs this password, and so does another Phosphor that follows this show; without it people can only watch. Off: anyone who opens the link can control the show. OSC and DMX input never ask for it");
             ui.add_enabled_ui(*require_password, |ui| crate::ui::password_field(ui, remote_password, "password", 140.0));
         });
         if *require_password && remote_password.is_empty() {
