@@ -220,6 +220,8 @@ impl StreamSettings {
                 }
                 (fmt, self.whip_url.trim().to_string())
             }
+            // (HEVC always goes in a .mp4, whatever ending was typed: the file is written where `recorded_path` says.)
+            Destination::File if self.file_format == FileFormat::Hevc => (vec!["-movflags".into(), "+faststart".into()], self.recorded_path()),
             Destination::File => (vec!["-movflags".into(), "+faststart".into()], self.file_path.clone()),
         }
     }
@@ -849,6 +851,16 @@ impl Streamer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An HEVC recording typed as x.mov was written as x.mov while the media bin was given x.mp4 (a file that wasn't there).
+    #[test]
+    fn an_hevc_recording_is_written_where_the_media_bin_looks() {
+        let mut s = StreamSettings { destination: Destination::File, file_format: FileFormat::Hevc, file_path: "/tmp/show.mov".into(), ..Default::default() };
+        assert_eq!(s.target().1, "/tmp/show.mp4");
+        assert_eq!(s.target().1, s.recorded_path());
+        s.file_format = FileFormat::Auto;
+        assert_eq!(s.target().1, "/tmp/show.mov", "other formats: as typed");
+    }
 
     #[test]
     fn whip_goes_out_alone_with_its_token() {
