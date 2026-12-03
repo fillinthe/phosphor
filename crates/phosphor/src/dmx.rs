@@ -145,6 +145,12 @@ impl DmxOut {
         self.universes = universes.len();
         if std::mem::take(&mut self.watching) {
             self.sent.clone_from(universes);
+            // sACN has no universe 0: it went out as universe 1, and the monitor says so.
+            if s.protocol == DmxProtocol::Sacn
+                && let Some(zero) = self.sent.remove(&0)
+            {
+                self.sent.entry(1).or_insert(zero);
+            }
         } else if !self.sent.is_empty() {
             self.sent.clear();
         }

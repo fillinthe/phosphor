@@ -20,6 +20,11 @@ pub enum DmxProtocol {
 impl DmxProtocol {
     pub const ALL: [DmxProtocol; 4] = [DmxProtocol::ArtNet, DmxProtocol::Sacn, DmxProtocol::UsbPro, DmxProtocol::OpenDmx];
 
+    /// The lowest universe number there is: sACN counts from 1, the others from 0.
+    pub fn first_universe(self) -> u16 {
+        if self == DmxProtocol::Sacn { 1 } else { 0 }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             DmxProtocol::ArtNet => "Art-Net",

@@ -87,7 +87,7 @@ pub(crate) fn light_window(ctx: &egui::Context, st: &mut State) {
     });
     if let Some(mut f) = add {
         let n = st.comp.dmx.fixtures.iter().filter(|x| x.shape == FixtureShape::MovingHead).count();
-        let next = super::leds::next_free(&st.comp.dmx.fixtures);
+        let next = super::leds::next_free(&st.comp.dmx);
         f.id = st.comp.new_id();
         (f.universe, f.channel) = next;
         let x = 0.15 + 0.14 * (n % 6) as f32;

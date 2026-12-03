@@ -141,7 +141,7 @@ pub(crate) fn leds(ui: &mut egui::Ui, st: &mut State) {
         if crate::ui::command(ui, label(icon::PLUS, "LED strip")).clicked() {
             let id = st.comp.new_id();
             let n = st.comp.dmx.fixtures.len();
-            let next = next_free(&st.comp.dmx.fixtures);
+            let next = next_free(&st.comp.dmx);
             let y = 0.2 + 0.15 * (n % 5) as f32;
             st.comp.dmx.fixtures.push(Fixture { id, name: format!("Strip {}", n + 1), points: [[0.1, y], [0.9, y], [0.9, 0.9], [0.1, 0.9]], universe: next.0, channel: next.1, ..Default::default() });
             selected = Some(id);
@@ -153,7 +153,7 @@ pub(crate) fn leds(ui: &mut egui::Ui, st: &mut State) {
         if crate::ui::command(ui, label(icon::GRID_FOUR, "LED matrix")).clicked() {
             let id = st.comp.new_id();
             let n = st.comp.dmx.fixtures.len();
-            let next = next_free(&st.comp.dmx.fixtures);
+            let next = next_free(&st.comp.dmx);
             st.comp.dmx.fixtures.push(Fixture {
                 id,
                 name: format!("Matrix {}", n + 1),
@@ -183,6 +183,7 @@ pub(crate) fn leds(ui: &mut egui::Ui, st: &mut State) {
     crate::ui::column_scroll(ui).auto_shrink(false).show(ui, |ui| {
         #[cfg(not(target_arch = "wasm32"))]
         let identify = &mut st.led_identify;
+        let first = st.comp.dmx.protocol.first_universe();
         for (i, f) in st.comp.dmx.fixtures.iter_mut().enumerate() {
             let is_sel = selected == Some(f.id);
             let r = card_frame(ui, is_sel).show(ui, |ui| {
@@ -280,7 +281,7 @@ pub(crate) fn leds(ui: &mut egui::Ui, st: &mut State) {
                     }
                 }
                 ui.horizontal(|ui| {
-                    guarded!(ui, f.universe, egui::DragValue::new(&mut f.universe).range(0..=32767).prefix("universe "));
+                    guarded!(ui, f.universe, egui::DragValue::new(&mut f.universe).range(first..=32767).prefix("universe "));
                     guarded!(ui, f.channel, egui::DragValue::new(&mut f.channel).range(1..=512).prefix("channel "));
                 });
                 // Two levels sharing the row, half each (side by side at fixed widths they ran off a narrow card).
@@ -306,7 +307,6 @@ pub(crate) fn leds(ui: &mut egui::Ui, st: &mut State) {
     led_scan_window(&ui.ctx().clone(), st);
 }
 
-/// The first universe / channel after the last fixture, so new fixtures don't overlap.
 /// Video wall: a grid of LED tiles covering the whole picture, patched one after another (each on fresh universes).
 fn video_wall_menu(ui: &mut egui::Ui, st: &mut State) {
     let key = ui.id().with("video_wall");
@@ -320,7 +320,7 @@ fn video_wall_menu(ui: &mut egui::Ui, st: &mut State) {
             guarded!(ui, v[2], egui::DragValue::new(&mut v[2]).range(1..=512).suffix(" px wide"));
             guarded!(ui, v[3], egui::DragValue::new(&mut v[3]).range(1..=512).suffix(" px high"));
         });
-        let start = next_free(&st.comp.dmx.fixtures);
+        let start = next_free(&st.comp.dmx);
         help(ui, &format!("{} tiles of {} pixels, from universe {} (each tile starts a fresh universe). Set the wiring (zig-zag, order) on each after.", v[0] * v[1], v[2] * v[3], start.0));
         if crate::ui::command(ui, label(icon::PLUS, "Add the wall")).clicked() {
             let comp = &mut st.comp;
@@ -344,8 +344,10 @@ fn custom_channel_name(f: &Fixture, role: phosphor_engine::Role) -> String {
     }
 }
 
-pub(crate) fn next_free(fixtures: &[Fixture]) -> (u16, u16) {
-    fixtures.last().map_or((0, 1), |f| f.next_free())
+/// The first universe / channel after the last fixture, so new fixtures don't overlap (the first fixture starts on
+/// the protocol's first universe: 1 for sACN, 0 otherwise).
+pub(crate) fn next_free(dmx: &phosphor_engine::DmxSettings) -> (u16, u16) {
+    dmx.fixtures.last().map_or((dmx.protocol.first_universe(), 1), |f| f.next_free())
 }
 
 /// What's being sent: one universe's 512 channels as a grid (brighter = higher), value on hover. Only copied while
@@ -432,4 +434,20 @@ fn dmx_recorder(ui: &mut egui::Ui, st: &mut State) {
             st.dialogs.pick_file(crate::dialogs::Purpose::OpenDmxTake, Some(("DMX take", &["phdmx"])));
         }
     });
+}
+
+#[cfg(test)]
+mod first_universe_tests {
+    use phosphor_engine::{DmxProtocol, DmxSettings, Fixture};
+
+    /// sACN has no universe 0 (it was sent as 1, on top of a fixture really on 1): the first fixture starts on 1.
+    #[test]
+    fn the_first_sacn_fixture_starts_on_universe_one() {
+        let mut dmx = DmxSettings { protocol: DmxProtocol::Sacn, ..Default::default() };
+        assert_eq!(super::next_free(&dmx), (1, 1));
+        dmx.protocol = DmxProtocol::ArtNet;
+        assert_eq!(super::next_free(&dmx), (0, 1));
+        dmx.fixtures.push(Fixture { universe: 4, channel: 1, ..Default::default() });
+        assert_eq!(super::next_free(&dmx).0, 4, "after a fixture: where it ends, whatever the protocol");
+    }
 }
