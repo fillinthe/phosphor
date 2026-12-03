@@ -209,6 +209,18 @@ impl Composition {
         Cue { id: self.new_id(), name, layers, slices, lasers, laser_master: self.lasers.master, master_fade: self.master_fade, ..Default::default() }
     }
 
+    /// Records cue `index` again from how everything looks now: its layers (a cue narrowed to some layers stays that
+    /// way), the master fade, the mapping slices and the lasers. Its name, timing and switches stay.
+    pub fn rerecord_cue(&mut self, index: usize) {
+        let fresh = self.record_cue(String::new());
+        let Some(c) = self.cues.cues.get_mut(index) else { return };
+        let keep: Vec<u64> = c.layers.iter().map(|l| l.id).collect();
+        c.layers = fresh.layers.into_iter().filter(|l| keep.contains(&l.id)).collect();
+        c.master_fade = fresh.master_fade;
+        c.slices = fresh.slices;
+        (c.lasers, c.laser_master) = (fresh.lasers, fresh.laser_master);
+    }
+
     // "To every thing there is a season, and a time to every purpose under the heaven." Ecclesiastes 3:1 (KJV)
     /// Starts going to cue `index`: sources change now (through each layer's transition), numbers glide
     /// with `step_cue`. Returns None for a missing cue.
@@ -626,6 +638,25 @@ mod tests {
         assert!((c[0] - 0.2).abs() < 1e-3 && (c[1] - 0.1).abs() < 1e-3, "half way: {c:?}");
         comp.step_cue(&f, 2.0);
         assert_eq!(comp.slice(sid).unwrap().corners[0], [0.0, 0.0]);
+    }
+
+    /// Recording a cue again takes the slices as they are now (it kept the old ones), and leaves its name and timing.
+    #[test]
+    fn recording_a_cue_again_takes_the_slices_too() {
+        let mut comp = Composition::default();
+        let out = comp.add_output();
+        let sid = comp.new_id();
+        comp.outputs.iter_mut().find(|o| o.id == out).unwrap().mapping.add_surface(sid);
+        let mut a = comp.record_cue("A".into());
+        a.fade = 5.0;
+        comp.cues.cues.push(a);
+        comp.slice_mut(sid).unwrap().corners[0] = [0.4, 0.2];
+        comp.master_fade = 0.5;
+        comp.rerecord_cue(0);
+        let c = &comp.cues.cues[0];
+        assert_eq!(c.slices[0].corners[0], [0.4, 0.2]);
+        assert_eq!((c.name.as_str(), c.fade, c.master_fade), ("A", 5.0, 0.5));
+        comp.rerecord_cue(9); // no such cue: nothing happens
     }
 
     #[test]

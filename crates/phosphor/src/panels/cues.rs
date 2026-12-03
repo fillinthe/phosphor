@@ -275,14 +275,7 @@ pub(crate) fn cues(ui: &mut egui::Ui, st: &mut State) {
         st.go_cue(i, now);
     }
     if let Some(i) = update {
-        let fresh = st.comp.record_cue(String::new());
-        if let Some(c) = st.comp.cues.cues.get_mut(i) {
-            // The layers it already sets (a cue narrowed to some layers stays that way).
-            let keep: Vec<u64> = c.layers.iter().map(|l| l.id).collect();
-            c.layers = fresh.layers.into_iter().filter(|l| keep.contains(&l.id)).collect();
-            c.master_fade = fresh.master_fade;
-            (c.lasers, c.laser_master) = (fresh.lasers, fresh.laser_master);
-        }
+        st.comp.rerecord_cue(i);
     }
     if let Some(i) = remove {
         st.comp.cues.cues.remove(i);
