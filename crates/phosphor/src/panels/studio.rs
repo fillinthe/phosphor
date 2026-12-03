@@ -42,7 +42,8 @@ enum TreeAction {
     AddSlice(u64),
     /// A slice centered where the canvas was right-clicked (output space 0..1).
     AddSliceAt(u64, [f32; 2]),
-    AddMask(u64, MaskShape),
+    /// (The output, the shape, the slice it goes on: None = the whole output.)
+    AddMask(u64, MaskShape, Option<u64>),
     /// Masks from a drawing (SVG / EPS) onto this output.
     ImportMask(u64),
     /// A mask drawn by hand on output `.0` (output space points).
@@ -149,11 +150,9 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                     action = Some(TreeAction::AddSlice(o.id));
                 }
                 ui.menu_button(label(icon::PLUS, "Mask"), |ui| {
-                    for &shape in <MaskShape as phosphor_engine::Choice>::OPTIONS {
-                        if crate::ui::command(ui, shape.name()).clicked() {
-                            action = Some(TreeAction::AddMask(o.id, shape));
-                            ui.close();
-                        }
+                    let slice = o.mapping.slice_of(*selected_surface).map(|s| (s.id, s.name.clone()));
+                    if let Some((shape, on)) = super::mapping::mask_shape_items(ui, slice.as_ref().map(|(id, name)| (*id, name.as_str()))) {
+                        action = Some(TreeAction::AddMask(o.id, shape, on));
                     }
                     if import_mask_item(ui) {
                         action = Some(TreeAction::ImportMask(o.id));
@@ -175,7 +174,7 @@ fn apply_action(st: &mut State, action: Option<TreeAction>) {
     let canvas = (st.comp.width, st.comp.height);
     // Anything new goes into the layout showing now.
     let added = match &action {
-        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _) | TreeAction::DrawnMask(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
+        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
         _ => None,
     };
     apply(st, action, canvas);
@@ -242,15 +241,7 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
                 st.selected_surface = Some(id);
             }
         }
-        Some(TreeAction::AddMask(oid, shape)) => {
-            let id = st.comp.new_id();
-            if let Some(o) = st.comp.output_mut(oid) {
-                let (w, h) = o.size(canvas);
-                o.mapping.add_mask_shape(id, shape, w as f32 / h.max(1) as f32);
-                o.mapping.enabled = true;
-            }
-            st.selected_surface = Some(id);
-        }
+        Some(TreeAction::AddMask(oid, shape, slice)) => super::mapping::add_mask_from_menu(st, oid, shape, slice),
         Some(TreeAction::DrawnMask(oid, stroke)) => {
             let id = st.comp.new_id();
             if let Some(o) = st.comp.output_mut(oid)
@@ -752,11 +743,9 @@ fn canvas_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selecte
         ui.close();
     }
     ui.menu_button(label(icon::PLUS, "Add a mask"), |ui| {
-        for &shape in <MaskShape as phosphor_engine::Choice>::OPTIONS {
-            if crate::ui::command(ui, shape.name()).clicked() {
-                *action = Some(TreeAction::AddMask(oid, shape));
-                ui.close();
-            }
+        let slice = o.mapping.slice_of(selected).map(|s| (s.id, s.name.clone()));
+        if let Some((shape, on)) = super::mapping::mask_shape_items(ui, slice.as_ref().map(|(id, name)| (*id, name.as_str()))) {
+            *action = Some(TreeAction::AddMask(oid, shape, on));
         }
         if import_mask_item(ui) {
             *action = Some(TreeAction::ImportMask(oid));

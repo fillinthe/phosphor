@@ -1980,6 +1980,23 @@ impl Mapping {
         self.masks.last_mut()
     }
 
+    /// A mask of `shape` on `slice` alone, filling most of it (its points in the slice's own square).
+    pub fn add_mask_shape_on(&mut self, id: u64, shape: MaskShape, slice: u64) -> Option<&mut Mask> {
+        let s = self.surfaces.iter().find(|s| s.id == slice)?;
+        let (name, group) = (format!("Mask on {} ({})", s.name, shape.name().to_lowercase()), s.group);
+        // The shapes are a fifth of the output tall around its center: twice that in the slice's square.
+        let points = shape.points(1.0).into_iter().map(|p| [0.5 + (p[0] - 0.5) * 2.0, 0.5 + (p[1] - 0.5) * 2.0]).collect();
+        self.masks.push(Mask { id, name, points, attached: Some(slice), group, ..Default::default() });
+        self.masks.last_mut()
+    }
+
+    /// The slice a new mask would go on while `selected` is picked: that slice, or the slice the picked mask is on.
+    pub fn slice_of(&self, selected: Option<u64>) -> Option<&Surface> {
+        let id = selected?;
+        let slice = self.masks.iter().find(|m| m.id == id).map_or(Some(id), |m| m.attached)?;
+        self.surfaces.iter().find(|s| s.id == slice)
+    }
+
     pub fn attach_mask(&mut self, mask: u64, slice: Option<u64>) {
         let Some(i) = self.masks.iter().position(|m| m.id == mask) else { return };
         let out: Vec<[f32; 2]> = self.masks[i].points.iter().map(|p| mask_to_output(&self.surfaces, &self.masks[i], *p)).collect();
@@ -2236,6 +2253,25 @@ mod tests {
         assert!(mask.smooth && (8..=96).contains(&mask.points.len()), "{} points", mask.points.len());
         assert!(m.add_mask_stroke(10, &[[0.1, 0.1], [0.1, 0.1]]).is_none(), "a click is not a mask");
         assert!(simplify_stroke(&stroke, 0.0001, 12).len() <= 12);
+    }
+
+    #[test]
+    fn a_shape_added_on_a_slice_is_that_slices_own() {
+        let mut m = Mapping::default();
+        m.add_surface(1).name = "Left".into();
+        m.add_surface(2);
+        for shape in MaskShape::ALL {
+            let k = m.add_mask_shape_on(10, shape, 1).unwrap();
+            assert_eq!(k.attached, Some(1));
+            assert!(k.name.starts_with("Mask on Left"), "{}", k.name);
+            assert!(k.points.iter().all(|p| p[0] > 0.0 && p[0] < 1.0 && p[1] > 0.0 && p[1] < 1.0), "{shape:?} inside the slice: {:?}", k.points);
+        }
+        assert!(m.add_mask_shape_on(11, MaskShape::Circle, 99).is_none(), "no such slice");
+        // What a new mask goes on: the picked slice, the slice of the picked mask, nothing for a loose mask.
+        m.add_mask(20);
+        assert_eq!(m.slice_of(Some(2)).map(|s| s.id), Some(2));
+        assert_eq!(m.slice_of(Some(10)).map(|s| s.id), Some(1));
+        assert!(m.slice_of(Some(20)).is_none() && m.slice_of(None).is_none() && m.slice_of(Some(77)).is_none());
     }
 
     #[test]

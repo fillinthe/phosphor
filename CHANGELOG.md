@@ -4,6 +4,14 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.38 (2026-12-03)
+
+- Adding a mask while a slice is selected: the Add mask menus (Mapping Studio and the Mapping panel) now list the
+  shapes twice, "On <that slice> only" first, then "On the whole output". A mask on a slice cuts that slice alone
+  and moves with it; a mask on the whole output cuts every slice.
+- A mask's "Attached to" setting says "The whole output" instead of "Nothing (stays put)", and with several slices
+  it says in words that the mask cuts all of them and how to make it cut one.
+
 ## 0.5.37 (2026-12-03)
 
 - Phosphor is never ended while it's busy: while a project is being saved, a show exported or packed, or Quit is

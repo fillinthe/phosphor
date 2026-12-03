@@ -717,7 +717,8 @@ pub(crate) fn mapping(ui: &mut egui::Ui, st: &mut State) {
     let mut edit_on_output = st.output.lock().unwrap().get(&oid).is_some_and(|o| o.edit_mapping);
     let canvas = (st.comp.width, st.comp.height);
     let mut add_surface = false;
-    let mut add_mask: Option<phosphor_engine::mapping::MaskShape> = None;
+    let mut add_mask: Option<(phosphor_engine::mapping::MaskShape, Option<u64>)> = None;
+    let picked = st.selected_surface;
     let mut import_mask = false;
     {
         let State { comp, output, .. } = st;
@@ -736,12 +737,8 @@ pub(crate) fn mapping(ui: &mut egui::Ui, st: &mut State) {
                 add_surface = true;
             }
             ui.menu_button(label(icon::PLUS, "Mask"), |ui| {
-                for &shape in <phosphor_engine::mapping::MaskShape as phosphor_engine::Choice>::OPTIONS {
-                    if crate::ui::command(ui, shape.name()).clicked() {
-                        add_mask = Some(shape);
-                        ui.close();
-                    }
-                }
+                let slice = o.mapping.slice_of(picked).map(|s| (s.id, s.name.clone()));
+                add_mask = mask_shape_items(ui, slice.as_ref().map(|(id, name)| (*id, name.as_str()))).or(add_mask);
                 if !cfg!(target_arch = "wasm32") {
                     ui.separator();
                     if crate::ui::command(ui, label(icon::FILE_ARROW_DOWN, "From a drawing (SVG / EPS)…")).on_hover_text("Each closed shape in the drawing becomes a mask on this output").clicked() {
@@ -771,14 +768,8 @@ pub(crate) fn mapping(ui: &mut egui::Ui, st: &mut State) {
     }
     #[cfg(target_arch = "wasm32")]
     let _ = import_mask;
-    if let Some(shape) = add_mask {
-        let id = st.comp.new_id();
-        if let Some(o) = st.comp.output_mut(oid) {
-            let (w, h) = if o.width > 0 && o.height > 0 { (o.width, o.height) } else { canvas };
-            o.mapping.add_mask_shape(id, shape, w as f32 / h.max(1) as f32);
-            o.mapping.enabled = true;
-        }
-        st.selected_surface = Some(id);
+    if let Some((shape, slice)) = add_mask {
+        add_mask_from_menu(st, oid, shape, slice);
     }
 
     let State { comp, selected_surface, .. } = st;
@@ -892,21 +883,66 @@ pub(crate) fn mapping(ui: &mut egui::Ui, st: &mut State) {
 /// Temp-data key: a surface asked for its 3D model file (the app opens the dialog).
 pub(crate) const PICK_MODEL: &str = "phosphor_pick_model";
 
+/// The shapes of an Add mask menu: the shape picked and the slice it goes on. With a slice picked they come twice,
+/// on that slice first (the mask cuts that slice alone and moves with it), then on the whole output (it cuts every
+/// slice): a user made a mask "for" each of two slices and both cut the whole output (2026-12-03).
+pub(crate) fn mask_shape_items(ui: &mut egui::Ui, slice: Option<(u64, &str)>) -> Option<(phosphor_engine::mapping::MaskShape, Option<u64>)> {
+    let mut picked = None;
+    let mut shapes = |ui: &mut egui::Ui, on: Option<u64>, tip: &str| {
+        for &shape in <phosphor_engine::mapping::MaskShape as phosphor_engine::Choice>::OPTIONS {
+            if crate::ui::command(ui, shape.name()).on_hover_text(tip).clicked() {
+                picked = Some((shape, on));
+                ui.close();
+            }
+        }
+    };
+    match slice {
+        Some((id, name)) => {
+            crate::ui::hint(ui, format!("On {} only", crate::ui::short_name(name, 24)));
+            shapes(ui, Some(id), "Cuts this slice alone, and moves and warps with it");
+            ui.separator();
+            crate::ui::hint(ui, "On the whole output");
+            shapes(ui, None, "Cuts every slice on this output");
+        }
+        None => shapes(ui, None, "Cuts every slice on this output. To cut one slice alone, select the slice first"),
+    }
+    picked
+}
+
+/// Adds the mask an Add mask menu asked for (`mask_shape_items`) to the output and selects it.
+pub(crate) fn add_mask_from_menu(st: &mut State, oid: u64, shape: phosphor_engine::mapping::MaskShape, slice: Option<u64>) {
+    let canvas = (st.comp.width, st.comp.height);
+    let id = st.comp.new_id();
+    let Some(o) = st.comp.output_mut(oid) else { return };
+    let (w, h) = o.size(canvas);
+    if slice.and_then(|s| o.mapping.add_mask_shape_on(id, shape, s)).is_none() {
+        o.mapping.add_mask_shape(id, shape, w as f32 / h.max(1) as f32);
+    }
+    o.mapping.enabled = true;
+    st.selected_surface = Some(id);
+}
+
 /// "Attached to": a mask follows a slice (moves and warps with it) or stays put on the output.
+const WHOLE_OUTPUT: &str = "The whole output";
+
 pub(crate) fn mask_attach_row(ui: &mut egui::Ui, mapping: &mut phosphor_engine::Mapping, mask: u64) {
     let Some(current) = mapping.masks.iter().find(|m| m.id == mask).map(|m| m.attached) else { return };
-    let name = |id: Option<u64>| id.and_then(|id| mapping.surfaces.iter().find(|s| s.id == id)).map_or("Nothing (stays put)".to_string(), |s| s.name.clone());
+    let name = |id: Option<u64>| id.and_then(|id| mapping.surfaces.iter().find(|s| s.id == id)).map_or(WHOLE_OUTPUT.to_string(), |s| s.name.clone());
     let mut pick = current;
     crate::ui::field(ui, "Attached to", |ui| {
         crate::ui::dropdown(ui, ("mask_attach", mask), 160.0).selected_text(name(current)).show_ui(ui, |ui| {
-            crate::ui::pick_value(ui, &mut pick, None, "Nothing (stays put)");
+            crate::ui::pick_value(ui, &mut pick, None, WHOLE_OUTPUT);
             for s in &mapping.surfaces {
                 crate::ui::pick_value(ui, &mut pick, Some(s.id), &s.name);
             }
         })
         .response
-        .on_hover_text("Attached, the mask moves and warps with that slice");
+        .on_hover_text("On a slice, the mask cuts that slice alone and moves and warps with it. On the whole output it cuts every slice");
     });
+    // Said in words where it matters: a mask on the whole output beside several slices cuts them all.
+    if current.is_none() && mapping.surfaces.len() > 1 {
+        crate::ui::help(ui, "This mask cuts every slice. To cut one slice alone, pick that slice here.");
+    }
     if pick != current {
         mapping.attach_mask(mask, pick);
     }
