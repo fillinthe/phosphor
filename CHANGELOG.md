@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.37 (2026-12-03)
+
+- Phosphor is never ended while it's busy: while a project is being saved, a show exported or packed, or Quit is
+  finishing saves and recordings, the part that restarts a frozen Phosphor leaves it alone. Before, a Quit that
+  needed more than 20 seconds to finish its files could be cut short and Phosphor opened again.
+
 ## 0.5.36 (2026-12-02)
 
 - **Fixed: two "only inside shows" masks that overlap.** With two inverted masks on one output, one inside the other

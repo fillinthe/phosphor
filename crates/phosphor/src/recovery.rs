@@ -54,6 +54,14 @@ fn heartbeat_path(pid: u32) -> Option<PathBuf> {
     dir().map(|d| d.join(format!("heartbeat-{pid}")))
 }
 
+/// The note that says work is in hand (`busy`).
+fn busy_path(pid: u32) -> Option<PathBuf> {
+    dir().map(|d| d.join(format!("busy-{pid}")))
+}
+
+mod busy;
+pub use busy::busy;
+
 /// This run's marker, kept open and locked for as long as Phosphor runs: the system lets go of the lock the moment the
 /// process ends, however it ends. (A process id alone can't say "still running": after a restart of the computer
 /// another program gets the same number.)
@@ -307,7 +315,7 @@ pub fn last_snapshot() -> Option<Snapshot> {
 pub fn end_session() {
     let pid = std::process::id();
     *SESSION_LOCK.lock().unwrap() = None;
-    for p in [lock_path(pid), heartbeat_path(pid)].into_iter().flatten() {
+    for p in [lock_path(pid), heartbeat_path(pid), busy_path(pid)].into_iter().flatten() {
         let _ = std::fs::remove_file(p);
     }
 }
@@ -402,6 +410,9 @@ pub fn run_watchdog(pid: u32) {
     let mut grace_until: Option<std::time::Instant> = None;
     // When the last new heartbeat was seen: how long before the end the last frame was.
     let mut beat_seen: Option<std::time::Instant> = None;
+    // The last note of work in hand, and how long it has kept a Phosphor that draws nothing from being ended.
+    let mut last_busy: Option<String> = None;
+    let mut busy_for = 0.0f64;
     loop {
         std::thread::sleep(std::time::Duration::from_millis(700));
         // Only count time we were awake ourselves: after the Mac sleeps, a stale heartbeat isn't a freeze.
@@ -426,8 +437,19 @@ pub fn run_watchdog(pid: u32) {
                 stale = 0.0;
                 noted_idle = false;
                 looked_blind = false;
+                busy_for = 0.0;
             } else if last_beat.is_some() && dt < 2.0 && !in_grace {
                 stale += dt;
+            }
+            // Work in hand (a save being written, Quit finishing its files): not frozen, and never ended under it.
+            let now_busy = busy_path(pid).and_then(|p| std::fs::read_to_string(p).ok());
+            let moved = now_busy.is_some() && now_busy != last_busy;
+            last_busy = now_busy;
+            if moved {
+                busy_for += dt;
+                if busy::spares(moved, busy_for) {
+                    stale = 0.0;
+                }
             }
             if stale < FROZEN_AFTER {
                 continue;
@@ -484,7 +506,7 @@ pub fn run_watchdog(pid: u32) {
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
         // Gone: its heartbeat goes too (the marker stays when it didn't quit cleanly: the next start sees the crash).
-        if let Some(p) = heartbeat_path(pid) {
+        for p in [heartbeat_path(pid), busy_path(pid)].into_iter().flatten() {
             let _ = std::fs::remove_file(p);
         }
         let Some(lock) = lock_path(pid) else { return };

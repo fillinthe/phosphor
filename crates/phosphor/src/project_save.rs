@@ -207,6 +207,8 @@ fn run(rx: &Receiver<(u64, Request)>, done: &Sender<Done>, write: fn(&Job) -> Ou
                 None => jobs.push((id, r)),
             }
         }
+        // (The watchdog never ends Phosphor under a save being written.)
+        let _busy = crate::recovery::busy("saving the project");
         for (id, r) in jobs {
             if done.send(write_one(id, r, &mut written, write)).is_err() {
                 return;

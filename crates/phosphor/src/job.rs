@@ -39,7 +39,10 @@ pub fn spawn(name: &str, work: impl FnOnce(&Shared) -> Result<(), String> + Send
     let p: Shared = Default::default();
     let progress = p.clone();
     let started = std::thread::Builder::new().name(name.into()).spawn(move || {
+        // (Never ended by the watchdog while it runs: an export or a packed show cut short is a broken file.)
+        let busy = crate::recovery::busy("exporting or packing a show");
         let result = work(&progress);
+        drop(busy);
         let mut g = progress.lock().unwrap();
         g.done = true;
         // (Done: the last step stays, e.g. "Sent to …".)

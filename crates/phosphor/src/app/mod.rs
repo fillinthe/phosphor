@@ -1574,6 +1574,13 @@ impl eframe::App for PhosphorApp {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn on_exit(&mut self) {
+        // Finishing files can take longer than the watchdog waits for a frame: it's told, so it never ends Phosphor
+        // under a save or a recording being closed.
+        let _busy = std::env::var("PHOSPHOR_TEST_NOT_BUSY").is_err().then(|| crate::recovery::busy("quitting: finishing saves and recordings"));
+        // Tests: a Quit that takes this many seconds (`scripts/slow-quit-check.sh`: the watchdog must leave it alone).
+        if let Some(secs) = std::env::var("PHOSPHOR_TEST_SLOW_QUIT").ok().and_then(|s| s.parse::<u64>().ok()) {
+            std::thread::sleep(std::time::Duration::from_secs(secs.min(120)));
+        }
         // The render thread first: it lets go of the output windows before they close.
         self.render_thread = None;
         // Recordings still going: let FFmpeg finish their files (an unfinished .mp4 doesn't play).
