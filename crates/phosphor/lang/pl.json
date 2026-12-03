@@ -571,6 +571,7 @@
 "Blackout": "Blackout",
 "Blackout (every output to black / back)": "Blackout (wszystkie wyjścia na czarno / z powrotem)",
 "Blackout fade time (0 = at once)": "Czas przejścia blackoutu (0 = od razu)",
+"Blackout is on: bring the show back before arming the lasers": "Blackout jest włączony: przywróć pokaz, zanim uzbroisz lasery",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "Mieszanie",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "Mieszaj dwie z twoich {0} korekcji kolorów (LUT A do LUT B)",

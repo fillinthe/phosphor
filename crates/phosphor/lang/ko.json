@@ -571,6 +571,7 @@
 "Blackout": "블랙아웃",
 "Blackout (every output to black / back)": "블랙아웃 (모든 출력을 검정으로 / 복귀)",
 "Blackout fade time (0 = at once)": "블랙아웃 페이드 시간 (0 = 즉시)",
+"Blackout is on: bring the show back before arming the lasers": "블랙아웃이 켜져 있습니다: 레이저를 활성화하기 전에 쇼를 되돌리세요",
 "Bleach Bypass": "블리치 바이패스",
 "Blend": "블렌드",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "{0} 컬러 그레이드 중 둘을 블렌드 (LUT A에서 LUT B로)",

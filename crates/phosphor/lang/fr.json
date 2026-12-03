@@ -571,6 +571,7 @@
 "Blackout": "Noir",
 "Blackout (every output to black / back)": "Noir (toutes les sorties au noir / retour)",
 "Blackout fade time (0 = at once)": "Durée du fondu au noir (0 = tout de suite)",
+"Blackout is on: bring the show back before arming the lasers": "Le blackout est activé : ramenez le show avant d'armer les lasers",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "Fusion",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "Fondu entre deux de vos {0} étalonnages couleur (LUT A vers LUT B)",

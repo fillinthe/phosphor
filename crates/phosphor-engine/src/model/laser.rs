@@ -531,6 +531,25 @@ mod tests {
         assert!(!s.set_field(13, 0.0));
     }
 
+    /// Blackout stops the lasers at once, they can't be armed while it's on, and lifting it leaves them off.
+    #[test]
+    fn blackout_disarms_the_lasers() {
+        let mut comp = crate::Composition { blackout_secs: 2.0, ..Default::default() };
+        comp.lasers.armed = true;
+        comp.step_blackout(1.0);
+        assert!(comp.lasers.armed, "no Blackout: left alone");
+        comp.blackout_on = true;
+        comp.step_blackout(1.01);
+        assert!(!comp.lasers.armed, "off on the first frame, not at the end of the fade");
+        assert!(comp.blackout < 0.1);
+        comp.lasers.armed = true;
+        comp.step_blackout(1.02);
+        assert!(!comp.lasers.armed, "no arming during Blackout");
+        comp.blackout_on = false;
+        comp.step_blackout(1.03);
+        assert!(!comp.lasers.armed, "the show coming back doesn't arm them");
+    }
+
     /// A saved project keeps its lasers and looks but always opens with them disarmed; old projects get none.
     #[test]
     fn projects_open_with_lasers_off() {

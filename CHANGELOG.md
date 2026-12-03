@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.39 (2026-12-03)
+
+- Lasers: Blackout now switches the lasers off, as its help always said. Before, they dimmed to dark with the picture
+  but stayed armed. They go off the moment Blackout is pressed, and stay off when the show comes back: press Arm
+  lasers again when you want them. Arm lasers can't be pressed while Blackout is on.
+
 ## 0.5.38 (2026-12-03)
 
 - Adding a mask while a slice is selected: the Add mask menus (Mapping Studio and the Mapping panel) now list the

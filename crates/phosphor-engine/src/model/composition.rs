@@ -325,7 +325,11 @@ impl Composition {
 
     // "And the light shineth in darkness; and the darkness comprehended it not." John 1:5 (KJV)
     /// Moves the blackout along towards black (on) or lit (off); call once per frame with the time now (seconds).
+    /// Blackout also stops the lasers (disarmed at once, not faded): they stay off until armed again by hand.
     pub fn step_blackout(&mut self, now: f64) {
+        if self.blackout_on {
+            self.lasers.armed = false;
+        }
         let dt = ((now - self.blackout_clock) as f32).clamp(0.0, 0.25);
         self.blackout_clock = now;
         let to = if self.blackout_on { 1.0 } else { 0.0 };

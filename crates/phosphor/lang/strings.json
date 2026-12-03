@@ -592,6 +592,7 @@
 "Blackout (every output to black / back)",
 "Blackout On / Off",
 "Blackout fade time (0 = at once)",
+"Blackout is on: bring the show back before arming the lasers",
 "Bleach Bypass",
 "Blend",
 "Blend between two of your {0} color grades (LUT A to LUT B)",

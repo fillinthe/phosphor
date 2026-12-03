@@ -571,6 +571,7 @@
 "Blackout": "黑场",
 "Blackout (every output to black / back)": "黑场（所有输出变黑 / 恢复）",
 "Blackout fade time (0 = at once)": "黑场淡变时间（0 = 立即）",
+"Blackout is on: bring the show back before arming the lasers": "黑场已开启：请先恢复演出，再启用激光",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "混合",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "在你的 {0} 个调色之间混合其中两个(LUT A 到 LUT B)",

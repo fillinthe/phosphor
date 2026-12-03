@@ -571,6 +571,7 @@
 "Blackout": "Karartma",
 "Blackout (every output to black / back)": "Karartma (her çıkış siyaha / geri)",
 "Blackout fade time (0 = at once)": "Karartma geçiş süresi (0 = anında)",
+"Blackout is on: bring the show back before arming the lasers": "Blackout açık: lazerleri kurmadan önce gösteriyi geri getir",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "Karıştırma",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "{0} renk düzeltmenizden ikisi arasında karıştır (LUT A'dan LUT B'ye)",

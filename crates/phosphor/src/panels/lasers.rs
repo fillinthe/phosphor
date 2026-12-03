@@ -43,9 +43,11 @@ pub(crate) fn lasers(ui: &mut egui::Ui, st: &mut State) {
 
 /// Arm / stop and the master brightness: always at the top.
 fn safety_bar(ui: &mut egui::Ui, st: &mut State) {
+    let blackout = st.comp.blackout_on;
     let l = &mut st.comp.lasers;
     crate::ui::toolbar(ui, |ui| {
-        let ready = l.projectors.iter().any(|p| p.enabled && !p.device.is_empty());
+        let has_box = l.projectors.iter().any(|p| p.enabled && !p.device.is_empty());
+        let ready = has_box && !blackout;
         if l.armed {
             if crate::ui::steady_action_button(ui, Act::Record, label(icon::STOP, "Stop lasers"), &["Stop lasers", "Arm lasers"]).on_hover_text("Every laser goes dark now").clicked() {
                 l.armed = false;
@@ -55,7 +57,7 @@ fn safety_bar(ui: &mut egui::Ui, st: &mut State) {
             .add_enabled_ui(ready, |ui| crate::ui::steady_action_button(ui, Act::Record, label(icon::LIGHTNING, "Arm lasers"), &["Stop lasers", "Arm lasers"]))
             .inner
             .on_hover_text("Lasers light up only while armed. Projects always open with them off; Blackout and closing Phosphor turn them off too")
-            .on_disabled_hover_text("Add a projector and choose its controller box first")
+            .on_disabled_hover_text(if has_box { "Blackout is on: bring the show back before arming the lasers" } else { "Add a projector and choose its controller box first" })
             .clicked()
         {
             l.armed = true;

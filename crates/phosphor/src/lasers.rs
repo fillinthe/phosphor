@@ -164,7 +164,7 @@ impl LaserOut {
     }
 
     /// Every frame: while armed, opens projectors' boxes (off the UI thread) and sends each its look at `t` seconds.
-    /// `blackout` (0..1) dims every laser with the video.
+    /// `blackout` (0..1) dims every laser with the video (Blackout also disarms them: `Composition::step_blackout`).
     pub fn run(&mut self, lasers: &Lasers, t: f64, mods: &ModInputs, blackout: f32, now: f64) {
         if !lasers.armed {
             if !self.live.is_empty() || !self.opening.is_empty() {

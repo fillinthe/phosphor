@@ -571,6 +571,7 @@
 "Blackout": "Blackout",
 "Blackout (every output to black / back)": "Blackout (elke uitgang naar zwart / terug)",
 "Blackout fade time (0 = at once)": "Fadetijd blackout (0 = meteen)",
+"Blackout is on: bring the show back before arming the lasers": "Blackout staat aan: haal de show terug voordat je de lasers op scherp zet",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "Overvloeien",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "Overvloeien tussen twee van je {0} color grades (LUT A naar LUT B)",

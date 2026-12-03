@@ -571,6 +571,7 @@
 "Blackout": "ブラックアウト",
 "Blackout (every output to black / back)": "ブラックアウト（全出力を黒に／戻す）",
 "Blackout fade time (0 = at once)": "ブラックアウトのフェード時間（0 = すぐ）",
+"Blackout is on: bring the show back before arming the lasers": "ブラックアウト中です：レーザーをアームする前にショーを戻してください",
 "Bleach Bypass": "ブリーチバイパス",
 "Blend": "ブレンド",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "{0}個のカラーグレードのうち2つをブレンド(LUT AからLUT B)",

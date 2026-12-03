@@ -571,6 +571,7 @@
 "Blackout": "Apagón",
 "Blackout (every output to black / back)": "Apagón (todas las salidas a negro / vuelta)",
 "Blackout fade time (0 = at once)": "Tiempo de fundido del apagón (0 = al instante)",
+"Blackout is on: bring the show back before arming the lasers": "El blackout está activado: recupera el show antes de armar los láseres",
 "Bleach Bypass": "Bleach Bypass",
 "Blend": "Fusión",
 "Blend between two of your {0} color grades (LUT A to LUT B)": "Fusiona dos de tus {0} correcciones de color (de LUT A a LUT B)",
