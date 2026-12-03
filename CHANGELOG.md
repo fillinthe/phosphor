@@ -4,6 +4,13 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.41 (2026-12-03)
+
+- Cues: a clip's own effects come back when a cue brings the clip back. Before, they were gone after another cue had
+  switched the layer to a different clip. The clip's own speed, loop and modulation come with it too. Cues you
+  already have work without recording them again, unless the same file is in several clips of the layer: record
+  those again once.
+
 ## 0.5.40 (2026-12-03)
 
 - Mac menu bar: File › Open Recent and View › Layouts › Delete are there now, as in the in-window menu.

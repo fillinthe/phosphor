@@ -15,6 +15,9 @@ pub struct CueLayer {
     pub id: u64,
     pub enabled: bool,
     pub source: SourceSpec,
+    /// The clip that was playing (its own effects and settings come back with it). None: none was, or an older save.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip: Option<u64>,
     pub generator_values: Vec<f32>,
     pub opacity: f32,
     pub blend: BlendMode,
@@ -29,6 +32,7 @@ impl CueLayer {
             id: l.id,
             enabled: l.enabled,
             source: l.source.clone(),
+            clip: l.playing_clip(),
             generator_values: l.generator_values.clone(),
             opacity: l.opacity,
             blend: l.blend,
@@ -249,14 +253,33 @@ impl Composition {
             fade.lasers.push((p.id, p.brightness));
         }
         for c in &cue.layers {
+            let clip = if cue.sets_sources { self.cue_clip(c) } else { None };
             let Some(l) = self.layers.iter_mut().find(|l| l.id == c.id) else { continue };
             let switching = cue.sets_sources && l.source != c.source;
+            // The same picture from another clip: that clip's effects and settings, no transition.
+            if !switching
+                && let Some(k) = clip.as_ref().filter(|k| l.playing_clip() != Some(k.id))
+            {
+                if let Some(own) = &k.own {
+                    l.apply_clip_settings(own);
+                }
+                l.active_clip = Some(k.id);
+            }
             if switching {
                 l.start_transition(now, secs);
                 l.source = c.source.clone();
                 l.generator_values = c.generator_values.clone();
                 l.generator_mods.clear();
                 l.active_clip = None;
+                // Its clip plays, as when it's clicked: its own effects, settings and modulation come with it.
+                // (Not its stored opacity: the cue says the opacity.)
+                if let Some(k) = clip {
+                    if let Some(own) = &k.own {
+                        l.apply_clip_settings(own);
+                    }
+                    l.generator_mods = k.mods;
+                    l.active_clip = Some(k.id);
+                }
                 l.playing = true;
             }
             l.blend = c.blend;
@@ -295,6 +318,19 @@ impl Composition {
         self.settle_cuts(&before);
         self.step_cue(&fade, now);
         Some(fade)
+    }
+
+    /// The clip a cue puts on a layer: the one that was playing when it was recorded, while that clip still holds that
+    /// source. Cues from before clips were kept: the layer's only clip with that source.
+    fn cue_clip(&self, c: &CueLayer) -> Option<Clip> {
+        if c.source == SourceSpec::None {
+            return None;
+        }
+        if let Some(id) = c.clip {
+            return self.layers.iter().flat_map(|l| &l.clips).find(|k| k.id == id && k.source == c.source).cloned();
+        }
+        let mut same = self.layer(c.id)?.clips.iter().filter(|k| k.source == c.source);
+        same.next().filter(|_| same.next().is_none()).cloned()
     }
 
     /// Glides every number towards the cue (call each frame until `fade.done`).
@@ -657,6 +693,58 @@ mod tests {
         assert_eq!(c.slices[0].corners[0], [0.4, 0.2]);
         assert_eq!((c.name.as_str(), c.fade, c.master_fade), ("A", 5.0, 0.5));
         comp.rerecord_cue(9); // no such cue: nothing happens
+    }
+
+    /// A clip's own effects (and its speed) come back when a cue brings the clip back (they were gone: the cue put the
+    /// picture on the layer without its clip). Also in cues recorded before cues kept the clip.
+    #[test]
+    fn a_cue_brings_the_clip_with_its_effects() {
+        let mut comp = Composition::default();
+        let id = comp.add_layer().id;
+        let movie = |n: &str| SourceSpec::Movie { name: n.into(), path: Some(format!("/x/{n}")) };
+        // Slots 0 and 2 play the same file with different effects.
+        comp.place_clips(id, 0, vec![("a".into(), movie("a.mp4")), ("b".into(), movie("b.mp4")), ("a2".into(), movie("a.mp4"))]);
+        for (slot, name) in [(0, "kaleido"), (1, "invert")] {
+            comp.press_clip(id, slot, 0.0);
+            comp.sync_clip_effects();
+            let fx_id = comp.new_id();
+            comp.layer_mut(id).unwrap().clip_effects.push(EffectState { id: fx_id, effect: name.into(), enabled: true, values: Vec::new(), mix: 1.0, mods: Vec::new(), blend: Default::default(), other: 0, light: 0 });
+            comp.sync_clip_effects();
+            if slot == 0 {
+                let fast = ClipSettings { rate: 2.0, ..comp.layer(id).unwrap().clip_settings_with(false) };
+                comp.layer_mut(id).unwrap().clips[0].own = Some(fast);
+            }
+            let cue = comp.record_cue(name.into());
+            comp.cues.cues.push(cue);
+        }
+        comp.press_clip(id, 2, 0.0);
+        comp.sync_clip_effects();
+        let plain = comp.record_cue("plain".into());
+        comp.cues.cues.push(plain);
+        fn chain(comp: &Composition, id: u64) -> Vec<String> {
+            comp.layer(id).unwrap().clip_effects.iter().map(|e| e.effect.clone()).collect()
+        }
+        for (cue, want) in [(0, vec!["kaleido"]), (1, vec!["invert"]), (0, vec!["kaleido"]), (2, vec![]), (0, vec!["kaleido"])] {
+            comp.go_to_cue(cue, 1.0).unwrap();
+            comp.sync_clip_effects();
+            assert_eq!(chain(&comp, id), want, "cue {cue}");
+            if cue == 0 {
+                assert_eq!(comp.layer(id).unwrap().rate, 2.0, "the clip's own speed");
+            }
+        }
+        assert_eq!(comp.layer(id).unwrap().clips[1].effects.len(), 1, "every clip keeps its own");
+        // An older save: the clip isn't in the cue, its file is in one slot only.
+        comp.cues.cues[1].layers[0].clip = None;
+        comp.go_to_cue(1, 2.0).unwrap();
+        comp.sync_clip_effects();
+        assert_eq!(chain(&comp, id), ["invert"]);
+        // The clip has been given another file since: the cue's picture plays, without that clip's effects.
+        let k = comp.layer(id).unwrap().clips[0].id;
+        comp.layer_mut(id).unwrap().clips[0].source = movie("c.mp4");
+        comp.go_to_cue(0, 3.0).unwrap();
+        comp.sync_clip_effects();
+        let l = comp.layer(id).unwrap();
+        assert!(l.source == movie("a.mp4") && l.active_clip != Some(k) && l.clip_effects.is_empty());
     }
 
     #[test]

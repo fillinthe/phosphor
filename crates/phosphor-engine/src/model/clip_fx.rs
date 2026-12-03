@@ -104,6 +104,14 @@ impl LayerState {
         file_of(&self.source).map_or(Now::None, Now::File)
     }
 
+    /// The clip this layer plays (also in a project just reopened, which doesn't say).
+    pub(crate) fn playing_clip(&self) -> Option<u64> {
+        match self.effects_owner_now() {
+            Now::Clip(id) => Some(id),
+            _ => None,
+        }
+    }
+
     /// The effects this layer runs, in order: the clip's (or file's), then its own.
     pub fn chain(&self) -> impl Iterator<Item = &EffectState> {
         self.clip_effects.iter().chain(&self.effects)
