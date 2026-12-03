@@ -413,6 +413,8 @@ impl PhosphorApp {
             workspace_docks: area_docks,
             #[cfg(target_os = "macos")]
             native_menu: None,
+            #[cfg(target_os = "macos")]
+            native_recent: Vec::new(),
             title: String::new(),
             show_start: None,
             layouts,

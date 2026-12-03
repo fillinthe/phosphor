@@ -11,6 +11,11 @@ impl PhosphorApp {
         if let Some((_, ids)) = &self.native_menu {
             actions.extend(crate::menu::native::poll(ids));
         }
+        // (Open Recent in the macOS menu bar follows the list.)
+        #[cfg(target_os = "macos")]
+        if self.native_menu.is_some() && self.native_recent != self.state.recent {
+            self.install_native_menu();
+        }
         actions.extend(ctx.data_mut(|d| d.remove_temp::<Vec<crate::menu::Action>>(egui::Id::new(MENU_REQUEST))).unwrap_or_default());
         actions.append(&mut self.state.menu_requests);
         for a in actions {
@@ -232,6 +237,19 @@ impl PhosphorApp {
                     self.toggle_panel(tab);
                 }
             }
+            A::DeleteLayout(i) => {
+                if let Some(name) = self.layouts.saved.get(i).map(|l| l.name.clone()) {
+                    self.layouts.remove(&name);
+                    self.install_native_menu();
+                }
+            }
+            // (Asks first when the project open now has unsaved edits or is on the outputs.)
+            A::Recent(i) => {
+                if let Some(p) = st.recent.get(i).cloned() {
+                    self.guard(ctx, super::guard::Guarded::OpenFile(p, false));
+                }
+            }
+            A::ClearRecent => st.recent.clear(),
             A::Layout(i) => self.apply_layout(i),
             A::Area(i) => self.switch_workspace(i),
             A::SaveLayout => self.layout_draft = Some((String::new(), self.layouts.startup.is_none() && self.layouts.saved.is_empty())),
@@ -533,18 +551,15 @@ impl PhosphorApp {
                 Entry::Dynamic("Open Recent") => {
                     ui.add_enabled_ui(!self.state.recent.is_empty(), |ui| {
                         ui.menu_button("Open Recent", |ui| {
-                            for p in self.state.recent.clone() {
-                                let name = std::path::Path::new(&p).file_name().map_or(p.clone(), |n| n.to_string_lossy().into_owned());
-                                if crate::ui::command(ui, name).on_hover_text(&p).clicked() {
-                                    // (Asks first when the project open now has unsaved edits or is on the outputs.)
-                                    let ctx = ui.ctx().clone();
-                                    self.guard(&ctx, super::guard::Guarded::OpenFile(p, false));
+                            for (i, p) in self.state.recent.iter().enumerate() {
+                                if crate::ui::command(ui, super::layout::recent_name(p)).on_hover_text(p).clicked() {
+                                    clicked.push(Action::Recent(i));
                                     ui.close();
                                 }
                             }
                             ui.separator();
                             if crate::ui::command(ui, "Clear Menu").clicked() {
-                                self.state.recent.clear();
+                                clicked.push(Action::ClearRecent);
                                 ui.close();
                             }
                         });
@@ -594,10 +609,9 @@ impl PhosphorApp {
                         });
                         if !self.layouts.saved.is_empty() {
                             ui.menu_button("Delete", |ui| {
-                                for name in self.layouts.saved.iter().map(|l| l.name.clone()).collect::<Vec<_>>() {
-                                    if crate::ui::command(ui, &name).clicked() {
-                                        self.layouts.remove(&name);
-                                        self.install_native_menu();
+                                for (i, l) in self.layouts.saved.iter().enumerate() {
+                                    if crate::ui::command(ui, &l.name).clicked() {
+                                        clicked.push(Action::DeleteLayout(i));
                                         ui.close();
                                     }
                                 }

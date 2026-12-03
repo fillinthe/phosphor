@@ -29,14 +29,18 @@ impl PhosphorApp {
         }
     }
 
-    /// Rebuilds the macOS menu bar (the Layouts list changes when you save or delete one).
+    /// Rebuilds the macOS menu bar (the Layouts list changes when you save or delete one, Open Recent when a
+    /// project is opened or saved).
     pub(crate) fn install_native_menu(&mut self) {
         #[cfg(target_os = "macos")]
         if self.bench.is_none() {
             let panels: Vec<String> = Tab::ALL.iter().map(|t| t.title().to_string()).collect();
             let names = self.layouts.names();
             let layouts: Vec<&str> = names.iter().map(String::as_str).collect();
-            self.native_menu = crate::menu::native::install(&panels, &layouts);
+            let saved: Vec<&str> = self.layouts.saved.iter().map(|l| l.name.as_str()).collect();
+            let recent: Vec<String> = self.state.recent.iter().map(|p| recent_name(p)).collect();
+            self.native_menu = crate::menu::native::install(&panels, &layouts, &saved, &recent);
+            self.native_recent.clone_from(&self.state.recent);
         }
     }
 
@@ -470,4 +474,9 @@ mod area_tests {
         }
         assert!(!seen.contains(&Tab::Mapping), "the Studio covers mapping");
     }
+}
+
+/// A recent project as its menus name it: the file's name (the whole path when it has none).
+pub(crate) fn recent_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or(path.to_string(), |n| n.to_string_lossy().into_owned())
 }

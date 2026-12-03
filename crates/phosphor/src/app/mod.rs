@@ -1314,6 +1314,9 @@ pub struct PhosphorApp {
     state: State,
     #[cfg(target_os = "macos")]
     native_menu: Option<(muda::Menu, Vec<crate::menu::Action>)>,
+    /// The recent projects the macOS menu bar's Open Recent lists now (installed again when the list changes).
+    #[cfg(target_os = "macos")]
+    native_recent: Vec<String>,
     title: String,
     /// Exported show: open its outputs on the first frames.
     show_start: Option<u32>,

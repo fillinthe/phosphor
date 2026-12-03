@@ -58,6 +58,11 @@ pub enum Action {
     Panel(usize),
     /// View ▸ Layouts (index into the layout list).
     Layout(usize),
+    /// View ▸ Layouts ▸ Delete (index into the saved layouts).
+    DeleteLayout(usize),
+    /// File ▸ Open Recent (index into the recent projects) and its Clear Menu.
+    Recent(usize),
+    ClearRecent,
     /// One of the three areas (Show, Outputs, Control).
     Area(usize),
     SaveLayout,
@@ -347,7 +352,8 @@ pub mod native {
     }
 
     /// Builds and installs the menu bar. Keep the returned menu alive.
-    pub fn install(panels: &[String], layouts: &[&str]) -> Option<(Menu, Vec<Action>)> {
+    /// `saved` = the layouts that can be deleted; `recent` = the recent projects' file names, newest first.
+    pub fn install(panels: &[String], layouts: &[&str], saved: &[&str], recent: &[String]) -> Option<(Menu, Vec<Action>)> {
         let menu = Menu::new();
         let mut actions: Vec<Action> = Vec::new();
         let item = |a: Action, label: &str, sc: super::Shortcut, actions: &mut Vec<Action>| {
@@ -400,9 +406,30 @@ pub mod native {
                         for (i, name) in layouts.iter().enumerate() {
                             s.append(&item(Action::Layout(i), name, None, &mut actions)).ok()?;
                         }
+                        if !saved.is_empty() {
+                            let delete = Submenu::new(crate::i18n::tr("Delete"), true);
+                            for (i, name) in saved.iter().enumerate() {
+                                // (A name someone typed: shown as it is, never translated.)
+                                actions.push(Action::DeleteLayout(i));
+                                delete.append(&MenuItem::with_id(id(Action::DeleteLayout(i)), name, true, None)).ok()?;
+                            }
+                            s.append(&PredefinedMenuItem::separator()).ok()?;
+                            s.append(&delete).ok()?;
+                        }
                         sub.append(&s).ok()?;
                     }
-                    // Recent files and screens change while running; they live in the in-window menu.
+                    // (The app installs the menu again when the list of recent projects changes.)
+                    Entry::Dynamic("Open Recent") => {
+                        let s = Submenu::new(crate::i18n::tr("Open Recent"), !recent.is_empty());
+                        for (i, name) in recent.iter().enumerate() {
+                            actions.push(Action::Recent(i));
+                            s.append(&MenuItem::with_id(id(Action::Recent(i)), name, true, None)).ok()?;
+                        }
+                        s.append(&PredefinedMenuItem::separator()).ok()?;
+                        s.append(&item(Action::ClearRecent, "Clear Menu", None, &mut actions)).ok()?;
+                        sub.append(&s).ok()?;
+                    }
+                    // Screens change while running; they live in the in-window menu.
                     Entry::Dynamic(_) => {}
                 }
             }
