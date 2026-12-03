@@ -4,6 +4,20 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.40 (2026-12-03)
+
+- Mac menu bar: File › Open Recent and View › Layouts › Delete are there now, as in the in-window menu.
+- Save Layout: pressing Enter saves the layout (only the Save button worked).
+- Cues: recording a cue again also takes the mapping slices as they are now (it kept their old positions).
+- Recording: an HEVC recording is always saved as .mp4, whatever ending you typed. Before, it was written under
+  the typed name and the media bin was given a .mp4 name that didn't exist.
+- LED / DMX over sACN: universes count from 1. The first fixture starts on universe 1 and the monitor shows the
+  universe really sent. Before, universe 0 went out as universe 1, on top of a fixture really on 1.
+- Session: the "Password to control" help says what on and off do. Off: anyone who opens the link can control the
+  show. OSC and DMX input never ask for a password.
+- Privacy: Phosphor's settings file (it holds stream keys and the session password) can be read only by your own
+  user account on Mac and Linux. Before, other accounts on the same computer could read it.
+
 ## 0.5.39 (2026-12-03)
 
 - Lasers: Blackout now switches the lasers off, as its help always said. Before, they dimmed to dark with the picture
