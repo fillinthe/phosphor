@@ -207,7 +207,16 @@ fn save_to_disk(file_path: &PathBuf, kv: &HashMap<String, String>) {
     // PHOSPHOR PATCH: written whole into a file beside it, flushed to the disk, then swapped in, so a crash or a
     // full disk mid-write never leaves a cut-off app.ron (all settings lost at the next start).
     let part = file_path.with_extension(format!("ron.{}.part", std::process::id()));
-    match std::fs::File::create(&part) {
+    // PHOSPHOR PATCH: only its owner may read it (stream keys and the session password are in it; it used to be
+    // readable by every account on the computer). Unix only: Windows keeps the profile folder's own rules.
+    let mut create = std::fs::OpenOptions::new();
+    create.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        create.mode(0o600);
+    }
+    match create.open(&part) {
         Ok(file) => {
             let mut writer = std::io::BufWriter::new(file);
             let config = Default::default();
