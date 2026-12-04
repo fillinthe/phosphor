@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.43 (2026-12-04)
+
+- On a Mac whose disk is full, Phosphor was closed and opened again as if it had frozen while it was working fine.
+  It now keeps running. (Saving still needs free space: free some up when Phosphor says a save failed.)
+
 ## 0.5.42 (2026-12-03)
 
 - Presets on every effect and generator: the bookmark button on an effect (Inspector), beside a generator's name and

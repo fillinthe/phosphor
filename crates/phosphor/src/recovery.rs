@@ -122,7 +122,7 @@ impl Heartbeat {
         #[cfg(any(unix, windows))]
         crate::crash_signals::frame();
         if let Some(p) = heartbeat_path(std::process::id()) {
-            let _ = std::fs::write(p, format!("{} {}", self.count, self.state()));
+            let _ = write_in_place(&p, &format!("{} {}", self.count, self.state()));
         }
     }
 
@@ -138,9 +138,21 @@ impl Heartbeat {
     }
 }
 
+/// Bytes a heartbeat always takes (padded with spaces).
+const BEAT_LEN: usize = 160;
+
+/// Writes the heartbeat over the file that's there, always the same length, never truncating it first: on a full disk
+/// a new or truncated file can't be written, so the beat stopped and a Phosphor that was drawing fine was ended as
+/// frozen (report 2026-12-04, 0.5.42; checked on a full disk image: overwriting in place still works).
+fn write_in_place(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
+    f.write_all(format!("{text:<BEAT_LEN$}").as_bytes())
+}
+
 /// What the last heartbeat said about the window ("" for an old-style heartbeat).
 fn beat_state(beat: &str) -> &str {
-    beat.split_once(' ').map_or("", |(_, rest)| rest)
+    beat.trim_end().split_once(' ').map_or("", |(_, rest)| rest)
 }
 
 fn crashes_path() -> Option<PathBuf> {
@@ -567,17 +579,19 @@ fn process_alive(pid: u32) -> bool {
 /// minute after the same look had found them only idle).
 #[cfg(target_os = "macos")]
 fn stuck_at(pid: u32) -> Result<String, String> {
-    let file = crash_log_path().ok_or("no folder for the sample")?.with_file_name("freeze-sample.txt");
-    let _ = std::fs::remove_file(&file);
+    // Read straight from its output, never through a file: on a full disk the file couldn't be written, so an idle
+    // Phosphor couldn't be told from a frozen one and was ended (report 2026-12-04, 0.5.42).
     let out = crate::os::command("/usr/bin/sample")
-        .args([&pid.to_string(), "1", "-mayDie", "-file"])
-        .arg(&file)
-        .stdout(std::process::Stdio::null())
+        .args([&pid.to_string(), "1", "-mayDie", "-file", "/dev/stdout"])
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .output()
         .map_err(|e| format!("sample didn't run: {e}"))?;
     let said = || String::from_utf8_lossy(&out.stderr).split_whitespace().take(30).collect::<Vec<_>>().join(" ");
-    let text = std::fs::read_to_string(&file).map_err(|_| format!("sample wrote nothing ({}; {})", out.status, said()))?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if text.trim().is_empty() {
+        return Err(format!("sample wrote nothing ({}; {})", out.status, said()));
+    }
     let path = main_thread_path(&text);
     if path.is_empty() {
         return Err(format!("no main thread in the sample ({} bytes; {})", text.len(), said()));
@@ -951,6 +965,19 @@ mod tests {
         let line = format!("7 {}", hb.state());
         assert_eq!(super::beat_state(&line), "window minimized=yes focused=no occluded=? fullscreen=no, 2 outputs open");
         assert_eq!(super::beat_state("7"), "", "an old heartbeat says nothing more");
+    }
+
+    #[test]
+    fn the_heartbeat_is_written_over_in_place() {
+        let dir = std::env::temp_dir().join(format!("phosphor-beat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("heartbeat");
+        super::write_in_place(&p, "12 window minimized=no focused=yes occluded=no fullscreen=no, 1 outputs open").unwrap();
+        super::write_in_place(&p, "13 window minimized=no focused=yes occluded=no fullscreen=no, 0 outputs open").unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(text.len(), super::BEAT_LEN, "always the same length, so nothing old is left at the end");
+        assert_eq!(super::beat_state(&text), "window minimized=no focused=yes occluded=no fullscreen=no, 0 outputs open");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
