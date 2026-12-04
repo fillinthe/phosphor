@@ -677,6 +677,9 @@ fn main_thread_path(report: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut depth = 0;
     let mut innermost: Option<(String, String)> = None;
+    // The frames since the last Phosphor place shown: where a wait outside Phosphor was entered from (a stall report
+    // of 2026-12-04 said only "phosphor::main > __psynch_cvwait", nothing of the graphics or system calls between).
+    let mut since: Vec<String> = Vec::new();
     for line in lines.by_ref() {
         let Some(d) = line.find(|c: char| c.is_ascii_digit()) else { break };
         if d <= depth {
@@ -693,6 +696,11 @@ fn main_thread_path(report: &str) -> Vec<String> {
         let image = after.split(')').next().unwrap_or("");
         innermost = Some((symbol.trim().to_string(), image.to_string()));
         let ours = symbol.contains("phosphor") || image.eq_ignore_ascii_case("phosphor");
+        if let Some(f) = frame_words(symbol, image) {
+            if since.last() != Some(&f) {
+                since.push(f);
+            }
+        }
         if !ours {
             continue;
         }
@@ -712,15 +720,41 @@ fn main_thread_path(report: &str) -> Vec<String> {
         };
         if out.last() != Some(&at) {
             out.push(at);
+            since.clear();
         }
     }
     // The innermost dozen.
     let skip = out.len().saturating_sub(12);
     let mut out = out.split_off(skip);
     if let Some((symbol, image)) = innermost.filter(|(s, i)| !s.contains("phosphor") && !i.eq_ignore_ascii_case("phosphor") && !s.is_empty()) {
-        out.push(format!("in {image}: {symbol}"));
+        // Up to three steps on the way in, then the wait itself.
+        let wait = format!("in {image}: {symbol}");
+        since.retain(|f| *f != wait);
+        let skip = since.len().saturating_sub(3);
+        out.extend(since.split_off(skip));
+        out.push(wait);
     }
     out
+}
+
+/// A frame outside Phosphor's own code, short, always starting "in " (so `waiting_for_events` never counts it as
+/// Phosphor's): "in Phosphor: wgpu_core::poll" for the libraries built into the app, "in AppKit: -[NSApp run]".
+fn frame_words(symbol: &str, image: &str) -> Option<String> {
+    let s = symbol.trim();
+    if s.is_empty() || s.contains("phosphor") || s.starts_with("std::") || s.starts_with("core::") || s.starts_with("alloc::") || s.starts_with("0x") || s == "start" || s == "main" {
+        return None;
+    }
+    if !image.eq_ignore_ascii_case("phosphor") {
+        return Some(format!("in {image}: {s}"));
+    }
+    let s = match s.rsplit_once("::h") {
+        Some((head, hash)) if hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()) => head,
+        _ => s,
+    };
+    let parts: Vec<&str> = s.split("::").filter(|p| !p.is_empty() && !p.starts_with("{{closure") && !p.starts_with('_')).collect();
+    let first = parts.first()?;
+    let last = parts.last()?;
+    Some(format!("in {image}: {first}::{last}"))
 }
 
 /// A Rust function name as `sample` prints it without line tables, made short: "phosphor::app::render::_$LT$impl$u20$
@@ -1037,5 +1071,16 @@ mod tests {
     fn newer_rust_names_in_a_freeze_sample_are_decoded() {
         let report = "Call graph:\n    2600 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n    + 2600 start  (in dyld) + 6992  [0x1]\n    + ! 2600 _RNvNtCs1234_8phosphor3app6render  (in Phosphor) + 3  [0x3]\n    + !   2600 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x5]\n    1 Thread_2\n";
         assert_eq!(super::main_thread_path(report), ["app::render", "in libsystem_kernel.dylib: __psynch_cvwait"]);
+    }
+
+    #[test]
+    fn a_wait_outside_phosphor_says_how_it_got_there() {
+        let report = "Call graph:\n    2600 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n    + 2600 start  (in dyld) + 6992  [0x1]\n    + ! 2600 main  (in Phosphor) + 36  [0x2]\n    + !   2600 phosphor::main::h0123456789abcdef  (in Phosphor) + 3  [0x3]\n    + !     2600 -[NSApplication run]  (in AppKit) + 4  [0x4]\n    + !       2600 wgpu_hal::metal::device::_$LT$impl$u20$wgpu_hal..Device$GT$::wait::h0123456789abcdef  (in Phosphor) + 5  [0x5]\n    + !         2600 -[_MTLCommandBuffer waitUntilCompleted]  (in Metal) + 6  [0x6]\n    + !           2600 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x7]\n    1 Thread_2\n";
+        let path = super::main_thread_path(report);
+        assert_eq!(path, ["phosphor::main", "in AppKit: -[NSApplication run]", "in Phosphor: wgpu_hal::wait", "in Metal: -[_MTLCommandBuffer waitUntilCompleted]", "in libsystem_kernel.dylib: __psynch_cvwait"]);
+        assert!(!super::waiting_for_events(&path.join(" > ")));
+        // An idle main thread still reads as idle with the steps shown.
+        let idle = "Call graph:\n    2600 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n    + 2600 start  (in dyld) + 6992  [0x1]\n    + ! 2600 phosphor::main::h0123456789abcdef  (in Phosphor) + 3  [0x3]\n    + !   2600 -[NSApplication run]  (in AppKit) + 4  [0x4]\n    + !     2600 CFRunLoopRunSpecific  (in CoreFoundation) + 5  [0x5]\n    + !       2600 mach_msg2_trap  (in libsystem_kernel.dylib) + 8  [0x7]\n    1 Thread_2\n";
+        assert!(super::waiting_for_events(&super::main_thread_path(idle).join(" > ")));
     }
 }
