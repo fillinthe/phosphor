@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.45 (2026-12-05)
+
+- Updates show how far the download is ("Downloading… 12 of 40 MB"), so a slow connection doesn't look stuck.
+- Quitting Phosphor while an update downloads no longer throws the download away: it goes on from there next time.
+
 ## 0.5.44 (2026-12-05)
 
 - On some Intel Macs, a Phosphor that was only waiting could be closed and opened again as if it had frozen. It now

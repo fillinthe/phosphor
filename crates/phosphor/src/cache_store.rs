@@ -47,7 +47,7 @@ fn system_cache() -> Option<PathBuf> {
 }
 
 /// The folders that move to the system's cache.
-const MOVED: [&str; 2] = ["clips", "thumbs"];
+const MOVED: [&str; 3] = ["clips", "thumbs", "update"];
 
 /// Where cache folder `name` ("clips", "thumbs") is: the system's cache folder. The first call moves it there from
 /// the settings folder (a rename: nothing is copied). If it can't be moved (another drive), it stays where it was and

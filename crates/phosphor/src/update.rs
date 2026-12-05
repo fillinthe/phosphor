@@ -48,6 +48,8 @@ pub struct Release {
     pub page: String,
     /// This build's download (`ASSET_NAME`), if the release has one.
     pub zip: Option<String>,
+    /// Its size in bytes, when GitHub says (for "12 of 40 MB" while it downloads).
+    pub size: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,19 +137,18 @@ fn parse_release(text: &str) -> Result<Option<Release>, String> {
     let Some(tag) = v.get("tag_name").and_then(|t| t.as_str()) else {
         return Ok(None); // no releases yet
     };
-    let zip = v
-        .get("assets")
-        .and_then(|a| a.as_array())
-        .and_then(|a| {
-            // Exactly this build's download (an Intel Mac never gets the Apple Silicon zip, or the other way round).
-            a.iter().find(|x| !ASSET_NAME.is_empty() && x.get("name").and_then(|n| n.as_str()) == Some(ASSET_NAME))
-        })
-        .and_then(|x| x.get("browser_download_url").and_then(|u| u.as_str()).map(str::to_string));
+    let asset = v.get("assets").and_then(|a| a.as_array()).and_then(|a| {
+        // Exactly this build's download (an Intel Mac never gets the Apple Silicon zip, or the other way round).
+        a.iter().find(|x| !ASSET_NAME.is_empty() && x.get("name").and_then(|n| n.as_str()) == Some(ASSET_NAME))
+    });
+    let zip = asset.and_then(|x| x.get("browser_download_url").and_then(|u| u.as_str()).map(str::to_string));
+    let size = asset.and_then(|x| x.get("size").and_then(|s| s.as_u64()));
     Ok(Some(Release {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
         notes: v.get("body").and_then(|b| b.as_str()).unwrap_or("").to_string(),
         page: v.get("html_url").and_then(|b| b.as_str()).unwrap_or(RELEASES_PAGE).to_string(),
         zip,
+        size,
     }))
 }
 
@@ -187,7 +188,7 @@ impl Updater {
                 ehttp::fetch(req, move |res| {
                     let fallback = match res {
                         Ok(r) if r.ok => match version_from_url(&r.url) {
-                            Some(v) => Ok(Some(Release { zip: Some(zip_url(&v)), page: r.url.clone(), notes: String::new(), version: v })),
+                            Some(v) => Ok(Some(Release { zip: Some(zip_url(&v)), page: r.url.clone(), notes: String::new(), version: v, size: None })),
                             None => out,
                         },
                         _ => out,
@@ -320,6 +321,7 @@ impl Updater {
         if !self.test && std::env::var("PHOSPHOR_NO_UPDATE_CHECK").is_err() && crate::crash_report::sharing() {
             count_update(&r.version);
         }
+        let (version, size) = (r.version.clone(), r.size);
         self.status = Status::Downloading(r);
         let (tx, rx) = channel();
         self.install_rx = Some(rx);
@@ -331,7 +333,7 @@ impl Updater {
         std::thread::Builder::new()
             .name("phosphor-update".into())
             .spawn(move || {
-                let _ = tx.send(download_and_install(&zip, &progress, &show));
+                let _ = tx.send(download_and_install(&zip, &version, size, &progress, &show));
             })
             .ok();
     }
@@ -422,19 +424,26 @@ fn test_build_in(plist: &str) -> Option<String> {
 
 /// curl → unzip → swap the bundle. Returns (path, installed?).
 #[cfg(not(target_arch = "wasm32"))]
-fn download_and_install(zip_url: &str, progress: &Arc<Mutex<String>>, show: &std::sync::atomic::AtomicBool) -> Result<(PathBuf, bool), String> {
+fn download_and_install(zip_url: &str, version: &str, size: Option<u64>, progress: &Arc<Mutex<String>>, show: &std::sync::atomic::AtomicBool) -> Result<(PathBuf, bool), String> {
     let work = std::env::temp_dir().join(format!("phosphor-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let zip = work.join(if ASSET_NAME.is_empty() { "Phosphor.zip" } else { ASSET_NAME });
-    // curl ships with macOS and with Windows 10 and later.
-    // Secure addresses only, redirects included (a test server set by PHOSPHOR_UPDATE_URL may be plain http); `--`:
-    // the address is never read as an option.
-    let protocols = if std::env::var("PHOSPHOR_UPDATE_URL").is_ok() { "=http,https" } else { "=https" };
-    let out = crate::os::command("curl").args(["-L", "-f", "-s", "-S", "--proto", protocols, "--proto-redir", protocols, "-o"]).arg(&zip).arg("--").arg(zip_url).output().map_err(|e| format!("curl: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("Download failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    // Downloaded into the cache folder, kept until it's installed: quitting Phosphor halfway (a slow connection took
+    // two minutes for 40 MB, report 2026-12-05) resumes there next time instead of starting again.
+    let keep = crate::cache_store::folder("update").filter(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or_else(|| work.clone());
+    let zip = keep.join(format!("{version}-{}", if ASSET_NAME.is_empty() { "Phosphor.zip" } else { ASSET_NAME }));
+    // Other versions' leftovers go.
+    for e in std::fs::read_dir(&keep).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with(&format!("{version}-")) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
+    let have = std::fs::metadata(&zip).map(|m| m.len()).ok();
+    if !(have.is_some() && size.is_none_or(|s| have == Some(s))) {
+        fetch(zip_url, &zip, size, progress)?;
+    }
+    let zip = &zip;
     *progress.lock().unwrap() = "Unpacking…".into();
     let unpacked = work.join("unpacked");
     std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
@@ -448,6 +457,8 @@ fn download_and_install(zip_url: &str, progress: &Arc<Mutex<String>>, show: &std
     }
     .map_err(|e| format!("unpack: {e}"))?;
     if !out.status.success() {
+        // A damaged download isn't kept for next time.
+        let _ = std::fs::remove_file(zip);
         return Err(format!("Unpack failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     // A show that began while this was downloading: the app is not swapped under it. It waits for the outputs to close.
@@ -464,7 +475,51 @@ fn download_and_install(zip_url: &str, progress: &Arc<Mutex<String>>, show: &std
         install_folder(&unpacked, &std::env::current_exe().map_err(|e| e.to_string())?)?
     };
     let _ = std::fs::remove_dir_all(&work);
+    let _ = std::fs::remove_file(zip);
     Ok(installed)
+}
+
+/// Downloads `url` to `to` with curl (it ships with macOS and with Windows 10 and later), going on from a part
+/// downloaded before, and says how far it is ("Downloading… 12 of 40 MB"). Secure addresses only, redirects included
+/// (a test server set by PHOSPHOR_UPDATE_URL may be plain http); `--`: the address is never read as an option.
+fn fetch(url: &str, to: &std::path::Path, size: Option<u64>, progress: &Arc<Mutex<String>>) -> Result<(), String> {
+    let part = to.with_extension("part");
+    let protocols = if std::env::var("PHOSPHOR_UPDATE_URL").is_ok() { "=http,https" } else { "=https" };
+    let run = |resume: bool| -> Result<std::process::Output, String> {
+        let mut cmd = crate::os::command("curl");
+        cmd.args(["-L", "-f", "-s", "-S", "--proto", protocols, "--proto-redir", protocols]);
+        if resume {
+            cmd.args(["-C", "-"]);
+        }
+        let mut child = cmd.arg("-o").arg(&part).arg("--").arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| format!("curl: {e}"))?;
+        while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+            let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+            *progress.lock().unwrap() = download_words(got, size);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        child.wait_with_output().map_err(|e| e.to_string())
+    };
+    let had = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0) > 0;
+    let mut out = run(had)?;
+    // A part the server won't go on from (the release was replaced, or it was whole already): start again.
+    if !out.status.success() && had {
+        let _ = std::fs::remove_file(&part);
+        out = run(false)?;
+    }
+    if !out.status.success() {
+        return Err(format!("Download failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    std::fs::rename(&part, to).map_err(|e| e.to_string())
+}
+
+/// "Downloading… 12 of 40 MB" (or "12 MB" when the size isn't known).
+fn download_words(got: u64, size: Option<u64>) -> String {
+    let mb = |b: u64| (b as f64 / 1_000_000.0).round() as u64;
+    match size {
+        Some(s) if s > 0 => format!("Downloading… {} of {} MB", mb(got), mb(s)),
+        _ if got > 0 => format!("Downloading… {} MB", mb(got)),
+        _ => "Downloading…".into(),
+    }
 }
 
 /// Mac: swap the .app bundle we run from (or hand back the unpacked app when we don't run from one).
@@ -794,6 +849,16 @@ mod tests {
     /// Builds from a branch other than main say so in Info.plist; release builds don't.
     /// Outputs open hold an update off, except the one found as Phosphor opened (outputs that reopen by themselves
     /// would otherwise hold every update off for good).
+    #[test]
+    fn a_download_says_how_far_it_is() {
+        assert_eq!(super::download_words(12_400_000, Some(40_421_186)), "Downloading… 12 of 40 MB");
+        assert_eq!(super::download_words(3_000_000, None), "Downloading… 3 MB");
+        assert_eq!(super::download_words(0, None), "Downloading…");
+        let text = r#"{"tag_name":"v0.5.44","assets":[{"name":"Phosphor-mac.zip","browser_download_url":"https://x/arm.zip","size":40421186},{"name":"Phosphor-mac-intel.zip","browser_download_url":"https://x/intel.zip","size":5},{"name":"Phosphor-windows.zip","browser_download_url":"https://x/win.zip","size":6},{"name":"Phosphor-linux-arm64.tar.gz","browser_download_url":"https://x/pi.tar.gz","size":7}]}"#;
+        let r = super::parse_release(text).unwrap().unwrap();
+        assert!(r.size.is_some(), "the size of this build's download is read");
+    }
+
     #[test]
     fn the_update_found_at_launch_installs_with_outputs_open() {
         assert!(Updater::may_install(false, false) && Updater::may_install(false, true));
