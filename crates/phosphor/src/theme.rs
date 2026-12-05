@@ -345,8 +345,15 @@ pub fn apply(ctx: &egui::Context) {
         s.interaction.tooltip_delay = 1.0;
         s.interaction.tooltip_grace_time = 0.1;
     });
+    // Tests run side by side and the brightness is shared: one setting it back here made another's reading wrong.
+    #[cfg(test)]
+    let _held = BRIGHTNESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     set_brightness(ctx, DEFAULT_BRIGHTNESS);
 }
+
+/// Held by the tests that change the brightness (and by `apply` in tests), so they don't change it under each other.
+#[cfg(test)]
+pub(crate) static BRIGHTNESS_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Tooltips on or off (off: for people who know the app; (i) help still opens on a click).
 pub fn set_tooltips(ctx: &egui::Context, on: bool) {
@@ -433,6 +440,7 @@ mod brightness_tests {
     /// `line` and `faint` follow the brightness: faint reads against the panel on both sides of the middle.
     #[test]
     fn quiet_colours_follow_the_brightness() {
+        let _held = super::BRIGHTNESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = eframe::egui::Context::default();
         for b in [0.0, 0.35, 0.5, 0.75, 1.0] {
             super::set_brightness(&ctx, b);
@@ -448,6 +456,7 @@ mod brightness_tests {
     /// quiet text stays quieter than text.
     #[test]
     fn words_keep_their_contrast() {
+        let _held = super::BRIGHTNESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let ctx = eframe::egui::Context::default();
         for b in [0.0, 0.2, 0.35, 0.5, 0.51, 0.75, 1.0] {
             super::set_brightness(&ctx, b);
