@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.44 (2026-12-05)
+
+- On some Intel Macs, a Phosphor that was only waiting could be closed and opened again as if it had frozen. It now
+  looks a second time before deciding.
+- Freeze reports say more about where Phosphor was waiting.
+
 ## 0.5.43 (2026-12-04)
 
 - On a Mac whose disk is full, Phosphor was closed and opened again as if it had frozen while it was working fine.

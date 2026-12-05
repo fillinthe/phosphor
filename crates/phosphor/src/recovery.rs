@@ -662,6 +662,9 @@ fn verdict(beat_moved: bool, stuck: &Result<String, String>, looked_blind: bool)
     match stuck {
         _ if beat_moved => Verdict::Alive,
         Ok(path) if waiting_for_events(path) => Verdict::Idle,
+        // Nothing on the stack could be named (an Intel Mac, report 2026-12-05: "in libsystem_kernel.dylib: ???", two
+        // minutes after the same look had found it only idle): as blind as no look at all, so one more stretch first.
+        Ok(path) if unnamed(path) && !looked_blind => Verdict::LookAgain,
         Ok(_) => Verdict::Frozen,
         Err(why) if !why.is_empty() && !looked_blind => Verdict::LookAgain,
         Err(_) => Verdict::Frozen,
@@ -791,6 +794,11 @@ fn woke(wall_dt: f64, awake_dt: f64) -> bool {
 
 /// A `stuck_at` path that is only the main thread waiting for the next event ("phosphor::main > in
 /// libsystem_kernel.dylib: mach_msg2_trap"): idle, not frozen.
+/// A look that named nothing: no Phosphor place, only a system call `sample` couldn't name ("???").
+fn unnamed(path: &str) -> bool {
+    path.split(" > ").all(|p| p.ends_with("???"))
+}
+
 fn waiting_for_events(path: &str) -> bool {
     let parts: Vec<&str> = path.split(" > ").collect();
     let ours = parts.iter().filter(|p| !p.starts_with("in ")).count();
@@ -1056,6 +1064,9 @@ mod tests {
         assert_eq!(verdict(false, &blind, false), Verdict::LookAgain, "couldn't see: one more stretch first");
         assert_eq!(verdict(false, &blind, true), Verdict::Frozen, "still couldn't see: end it");
         assert_eq!(verdict(false, &Err(String::new()), false), Verdict::Frozen, "no way to look (Windows): as before");
+        let unnamed = Ok("in libsystem_kernel.dylib: ???".to_string());
+        assert_eq!(verdict(false, &unnamed, false), Verdict::LookAgain, "nothing named: one more stretch first");
+        assert_eq!(verdict(false, &unnamed, true), Verdict::Frozen);
     }
 
     #[test]
