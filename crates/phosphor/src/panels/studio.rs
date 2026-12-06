@@ -31,6 +31,8 @@ struct ViewState {
     drawing_line: bool,
     /// Center the view on this output point next frame (Zoom to slice; the pan needs the canvas size).
     zoom_to: Option<[f32; 2]>,
+    /// Rulers along the canvas, and the guides dragged out of them.
+    rulers: bool,
 }
 
 /// Temp-data key: when the Studio was last drawn ("Only selected" ends when it's off screen).
@@ -50,6 +52,8 @@ enum TreeAction {
     DrawnMask(u64, Vec<[f32; 2]>),
     /// A mask traced point by point: exactly these corners.
     TracedMask(u64, Vec<[f32; 2]>),
+    /// A slice in a shape (triangle, circle, star…): a slice cut by a mask of that shape riding on it.
+    ShapedSlice(u64, MaskShape),
     /// A line slice drawn by hand on output `.0`.
     DrawnLine(u64, Vec<[f32; 2]>),
     Duplicate(u64),
@@ -157,6 +161,17 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                 if crate::ui::small_command(ui, icon::POLYGON).on_hover_text("Add a slice (a picture surface you can corner-pin and warp)").clicked() {
                     action = Some(TreeAction::AddSlice(o.id));
                 }
+                ui.menu_button(icon::SHAPES, |ui| {
+                    crate::ui::hint(ui, "A slice in a shape (cut by a mask riding on it)");
+                    for &shape in <MaskShape as phosphor_engine::Choice>::OPTIONS.iter().filter(|s| **s != MaskShape::Rectangle) {
+                        if crate::ui::command(ui, format!("{} slice", shape.name())).clicked() {
+                            action = Some(TreeAction::ShapedSlice(o.id, shape));
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Add a slice in a shape: triangle, circle, star…");
                 ui.separator();
                 use phosphor_engine::mapping::MaskShape;
                 for (glyph, shape) in [(icon::SQUARE, MaskShape::Rectangle), (icon::CIRCLE, MaskShape::Circle), (icon::TRIANGLE, MaskShape::Triangle), (icon::HEXAGON, MaskShape::Hexagon), (icon::STAR, MaskShape::Star)] {
@@ -192,7 +207,7 @@ fn apply_action(st: &mut State, action: Option<TreeAction>) {
     let canvas = (st.comp.width, st.comp.height);
     // Anything new goes into the layout showing now.
     let added = match &action {
-        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::TracedMask(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
+        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::TracedMask(o, _) | TreeAction::ShapedSlice(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
         _ => None,
     };
     apply(st, action, canvas);
@@ -260,6 +275,25 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
             }
         }
         Some(TreeAction::AddMask(oid, shape, slice)) => super::mapping::add_mask_from_menu(st, oid, shape, slice),
+        Some(TreeAction::ShapedSlice(oid, shape)) => {
+            let (mask, slice) = (st.comp.new_id(), st.comp.new_id());
+            let canvas = (st.comp.width, st.comp.height);
+            if let Some(o) = st.comp.output_mut(oid) {
+                let (w, h) = o.size(canvas);
+                let aspect = w as f32 / h.max(1) as f32;
+                o.mapping.add_mask_shape(mask, shape, aspect);
+                if o.mapping.slice_from_mask(mask, slice, aspect).is_some() {
+                    if let Some(s) = o.mapping.surfaces.iter_mut().find(|s| s.id == slice) {
+                        s.name = format!("{} slice", shape.name());
+                    }
+                    if let Some(m) = o.mapping.masks.iter_mut().find(|m| m.id == mask) {
+                        m.name = format!("{} shape", shape.name());
+                    }
+                    o.mapping.enabled = true;
+                    st.selected_surface = Some(slice);
+                }
+            }
+        }
         Some(TreeAction::DrawnMask(oid, stroke)) => {
             let id = st.comp.new_id();
             if let Some(o) = st.comp.output_mut(oid)
@@ -345,7 +379,7 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
 fn canvases(ui: &mut egui::Ui, st: &mut State) {
     let oid = st.mapping_output;
     let key = egui::Id::new(("studio_view", oid));
-    let mut vs: ViewState = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(ViewState { zoom: 1.0, snap: false, ..Default::default() });
+    let mut vs: ViewState = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(ViewState { zoom: 1.0, snap: false, rulers: std::env::var_os("PHOSPHOR_STUDIO_RULERS").is_some(), ..Default::default() });  // (PHOSPHOR_STUDIO_RULERS=1: rulers on, for bench pictures)
     let tex = st.output_tex(oid);
     let program = st.texture;
     let canvas = (st.comp.width, st.comp.height);
@@ -417,6 +451,7 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         });
         let now = ui.input(|i| i.time);
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(STUDIO_SHOWN), now));
+        crate::ui::icon_toggle(ui, &mut vs.rulers, icon::RULER).on_hover_text("Rulers and guides: drag a guide out of a ruler; Snap lands on guides; drag one off the output to remove it");
         crate::ui::icon_toggle(ui, &mut vs.snap, icon::MAGNET).on_hover_text(format!("Snap: a dragged point lands on another slice's point nearby, otherwise on the grid; a dragged or resized slice lands on the grid without bending. Hold {} while dragging to place it freely", crate::menu::command_key()));
         super::output::grid_toggle(ui, &mut o.grid);
         crate::ui::icon_toggle(ui, &mut o.mapping.test_pattern, icon::CHECKERBOARD).on_hover_text("Slice test pattern: a test pattern inside every slice instead of its picture (checks each slice's own alignment)");
@@ -565,6 +600,11 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
         }
+        // Rulers and guides first: the slices' handles (drawn after) win where they overlap.
+        if vs.rulers {
+            let size = o.size(canvas);
+            super::guides::rulers_and_guides(&mut child, key, area, frame, o, size);
+        }
         let touched = mapping_handles(&mut child, frame, &mut o.mapping, selected_surface, true);
         // Snap: what's dragged follows the mouse exactly and only where it is shown is snapped
         // (`mapping_points::snap_step`). Cmd held = free, for a placement between the grid lines (Alt is taken:
@@ -574,7 +614,7 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         // (Several slices dragged together aren't snapped: only the first would land on the grid and the set
         // would come apart by a hair.)
         let alone = super::mapping_points::selected_slices(ui.ctx(), *selected_surface).len() <= 1;
-        super::mapping_points::snap_drag(ui.ctx(), snap_id, &mut o.mapping, (*selected_surface).filter(|_| vs.snap && dragging && alone), [8.0 / frame.width(), 8.0 / frame.height()], 64.0, free);
+        super::mapping_points::snap_drag(ui.ctx(), snap_id, &mut o.mapping, (*selected_surface).filter(|_| vs.snap && dragging && alone), [8.0 / frame.width(), 8.0 / frame.height()], 64.0, free, &o.guides.clone());
         let _ = touched;
         // The stage photo's frame, when it's picked in the tree (after the slices: its handles win then).
         super::stage_photo::handles(&mut child, key, frame, o, photo);

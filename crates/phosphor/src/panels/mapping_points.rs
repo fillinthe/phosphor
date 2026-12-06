@@ -162,8 +162,11 @@ pub(crate) struct SnapDrag {
 /// - A resize (some points moved, or all by different amounts): the edge of its box that moved lands on the grid
 ///   and the points inside keep their proportions.
 /// - `free` (Cmd held; Alt already means "resize from the middle"): no snapping.
-pub(crate) fn snap_step(state: &mut Option<SnapDrag>, id: u64, cur: &[[f32; 2]], others: &[[f32; 2]], radius: [f32; 2], grid: f32, free: bool) -> Vec<[f32; 2]> {
-    let on_grid = |p: [f32; 2]| [(p[0] * grid).round() / grid, (p[1] * grid).round() / grid];
+pub(crate) fn snap_step(state: &mut Option<SnapDrag>, id: u64, cur: &[[f32; 2]], others: &[[f32; 2]], radius: [f32; 2], grid: f32, free: bool, guides: &[(bool, f32)]) -> Vec<[f32; 2]> {
+    // A guide within reach wins over the grid (`guides`: (vertical, where), output space).
+    let guide = |v: f32, axis: usize| guides.iter().filter(|(vertical, _)| *vertical == (axis == 0)).map(|(_, g)| *g).filter(|g| (g - v).abs() <= radius[axis]).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs()));
+    let on_axis = |v: f32, axis: usize| guide(v, axis).unwrap_or((v * grid).round() / grid);
+    let on_grid = |p: [f32; 2]| [on_axis(p[0], 0), on_axis(p[1], 1)];
     let st = match state {
         Some(st) if st.id == id && st.shown.len() == cur.len() => st,
         _ => {
@@ -207,8 +210,14 @@ pub(crate) fn snap_step(state: &mut Option<SnapDrag>, id: u64, cur: &[[f32; 2]],
             let near = others.iter().filter(|q| (q[0] - p[0]).abs() <= radius[0] && (q[1] - p[1]).abs() <= radius[1]).min_by(|a, b| (a[0] - p[0]).hypot(a[1] - p[1]).total_cmp(&(b[0] - p[0]).hypot(b[1] - p[1])));
             out[k] = near.copied().unwrap_or_else(|| on_grid(p));
         } else if carried {
+            // A guide near any of its points (an edge or a corner) pulls the whole thing onto it; else the grid.
             let to = on_grid(st.raw[0]);
-            let shift = [to[0] - st.raw[0][0], to[1] - st.raw[0][1]];
+            let mut shift = [to[0] - st.raw[0][0], to[1] - st.raw[0][1]];
+            for axis in 0..2 {
+                if let Some(d) = st.raw.iter().filter_map(|p| guide(p[axis], axis).map(|g| g - p[axis])).min_by(|a, b| a.abs().total_cmp(&b.abs())) {
+                    shift[axis] = d;
+                }
+            }
             for p in &mut out {
                 *p = [p[0] + shift[0], p[1] + shift[1]];
             }
@@ -223,7 +232,7 @@ pub(crate) fn snap_step(state: &mut Option<SnapDrag>, id: u64, cur: &[[f32; 2]],
                 if hi - lo < 1e-6 {
                     continue;
                 }
-                let snap = |v: f32, was: f32| if (v - was).abs() > 1e-7 { (v * grid).round() / grid } else { v };
+                let snap = |v: f32, was: f32| if (v - was).abs() > 1e-7 { on_axis(v, axis) } else { v };
                 let (to_lo, to_hi) = (snap(lo, lo0), snap(hi, hi0));
                 // (Never squeezed flat by two edges landing on one grid line.)
                 if to_hi - to_lo < 0.5 / grid {
@@ -242,7 +251,7 @@ pub(crate) fn snap_step(state: &mut Option<SnapDrag>, id: u64, cur: &[[f32; 2]],
 /// Snap for the thing being dragged, kept from frame to frame under `key`: call every frame after the handles have
 /// moved it, with `dragged` = the slice or mask being dragged with Snap on (None otherwise: the drag is over and
 /// what was kept is let go). It lands on another slice's point within `radius` (output units), else on a 1/`grid` grid.
-pub(crate) fn snap_drag(ctx: &egui::Context, key: egui::Id, mapping: &mut Mapping, dragged: Option<u64>, radius: [f32; 2], grid: f32, free: bool) {
+pub(crate) fn snap_drag(ctx: &egui::Context, key: egui::Id, mapping: &mut Mapping, dragged: Option<u64>, radius: [f32; 2], grid: f32, free: bool, guides: &[(bool, f32)]) {
     // Not snapped: a mask that rides on a slice (its points are in that slice's own square, not the output's, so
     // the output's grid and other slices' corners mean nothing there), and a mask with curve handles (its handles
     // would be left behind by a resize snap).
@@ -256,7 +265,7 @@ pub(crate) fn snap_drag(ctx: &egui::Context, key: egui::Id, mapping: &mut Mappin
     let mut state: Option<SnapDrag> = ctx.data(|d| d.get_temp::<SnapDrag>(key));
     let others: Vec<[f32; 2]> = mapping.surfaces.iter_mut().filter(|s| s.id != id).flat_map(|s| points_mut(s).into_iter().map(|p| *p).collect::<Vec<_>>()).collect();
     let cur: Vec<[f32; 2]> = shape_points(mapping, id).into_iter().map(|p| *p).collect();
-    let placed = snap_step(&mut state, id, &cur, &others, radius, grid, free);
+    let placed = snap_step(&mut state, id, &cur, &others, radius, grid, free, guides);
     for (p, q) in shape_points(mapping, id).into_iter().zip(placed) {
         *p = q;
     }
@@ -281,6 +290,18 @@ pub(crate) fn shape_points(mapping: &mut Mapping, id: u64) -> Vec<&mut [f32; 2]>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A point dragged near a guide lands on it, before the grid.
+    #[test]
+    fn a_guide_pulls_a_dragged_point_onto_it() {
+        let mut state = None;
+        let start = vec![[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]];
+        snap_step(&mut state, 1, &start, &[], [0.01, 0.01], 64.0, false, &[(true, 0.333)]);
+        let mut cur = start.clone();
+        cur[2] = [0.328, 0.3];
+        let out = snap_step(&mut state, 1, &cur, &[], [0.01, 0.01], 64.0, false, &[(true, 0.333)]);
+        assert!((out[2][0] - 0.333).abs() < 1e-6, "{:?}", out[2]);
+    }
 
     #[test]
     fn shift_click_selects_several_and_they_move_together() {
@@ -317,13 +338,13 @@ mod tests {
         let start = m.surfaces[0].corners[0];
         for _ in 0..40 {
             m.surfaces[0].corners[0][0] += 0.0011;
-            snap_drag(&ctx, key, &mut m, Some(1), [0.004, 0.004], 64.0, false);
+            snap_drag(&ctx, key, &mut m, Some(1), [0.004, 0.004], 64.0, false, &[]);
         }
         let x = m.surfaces[0].corners[0][0];
         assert!(((x * 64.0).round() / 64.0 - x).abs() < 1e-6, "on the grid: {x}");
         assert!((x - (start[0] + 0.044)).abs() <= 0.5 / 64.0 + 1e-4, "where the mouse took it: {x}");
         assert!(ctx.data(|d| d.get_temp::<SnapDrag>(key)).is_some(), "remembered while dragging");
-        snap_drag(&ctx, key, &mut m, None, [0.004, 0.004], 64.0, false);
+        snap_drag(&ctx, key, &mut m, None, [0.004, 0.004], 64.0, false, &[]);
         assert!(ctx.data(|d| d.get_temp::<SnapDrag>(key)).is_none(), "forgotten when the drag ends");
     }
 
@@ -334,13 +355,13 @@ mod tests {
         let grid = 64.0;
         let mut state = None;
         let mut shown = vec![[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]];
-        let first = snap_step(&mut state, 1, &shown, &[], [0.004, 0.004], grid, false);
+        let first = snap_step(&mut state, 1, &shown, &[], [0.004, 0.004], grid, false, &[]);
         assert_eq!(first, shown, "nothing moves when the drag starts");
         // One corner, 0.001 a frame (a fifteenth of a grid cell).
         for _ in 0..60 {
             let mut cur = shown.clone();
             cur[0][0] += 0.001;
-            shown = snap_step(&mut state, 1, &cur, &[], [0.004, 0.004], grid, false);
+            shown = snap_step(&mut state, 1, &cur, &[], [0.004, 0.004], grid, false, &[]);
         }
         assert!((shown[0][0] - 0.31).abs() <= 0.5 / grid + 1e-5, "followed the mouse: {}", shown[0][0]);
         assert!(((shown[0][0] * grid).round() / grid - shown[0][0]).abs() < 1e-6, "on the grid");
@@ -350,16 +371,16 @@ mod tests {
         cur[0][0] += 0.02;
         // (The mouse has taken it to 0.33; a neighbor's point sits 0.002 from there, inside the snap distance.)
         let other = [[0.332, 0.2502]];
-        shown = snap_step(&mut state, 1, &cur, &other, [0.004, 0.004], grid, false);
+        shown = snap_step(&mut state, 1, &cur, &other, [0.004, 0.004], grid, false, &[]);
         assert_eq!(shown[0], other[0]);
         // The whole slice dragged slowly: it moves as one, its shape kept.
         let mut state = None;
         let mut shown = vec![[0.2, 0.2], [0.53, 0.21], [0.5, 0.6], [0.22, 0.58]];
         let shape: Vec<[f32; 2]> = shown.iter().map(|p| [p[0] - shown[0][0], p[1] - shown[0][1]]).collect();
-        snap_step(&mut state, 2, &shown, &[], [0.004, 0.004], grid, false);
+        snap_step(&mut state, 2, &shown, &[], [0.004, 0.004], grid, false, &[]);
         for _ in 0..50 {
             let cur: Vec<[f32; 2]> = shown.iter().map(|p| [p[0] + 0.0013, p[1]]).collect();
-            shown = snap_step(&mut state, 2, &cur, &[], [0.004, 0.004], grid, false);
+            shown = snap_step(&mut state, 2, &cur, &[], [0.004, 0.004], grid, false, &[]);
         }
         assert!((shown[0][0] - 0.265).abs() <= 0.5 / grid + 1e-5, "{}", shown[0][0]);
         for (p, d) in shown.iter().zip(&shape) {
@@ -369,12 +390,12 @@ mod tests {
         // lands on the grid and stays straight; the left edge and every y stay exactly where they were.
         let mut state = None;
         let mut shown = vec![[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]];
-        snap_step(&mut state, 3, &shown, &[], [0.004, 0.004], grid, false);
+        snap_step(&mut state, 3, &shown, &[], [0.004, 0.004], grid, false, &[]);
         for _ in 0..45 {
             let mut cur = shown.clone();
             cur[1][0] += 0.0012;
             cur[2][0] += 0.0012;
-            shown = snap_step(&mut state, 3, &cur, &[], [0.004, 0.004], grid, false);
+            shown = snap_step(&mut state, 3, &cur, &[], [0.004, 0.004], grid, false, &[]);
         }
         assert!((shown[1][0] - shown[2][0]).abs() < 1e-6, "the edge stays straight");
         assert!(((shown[1][0] * grid).round() / grid - shown[1][0]).abs() < 1e-6, "on the grid: {}", shown[1][0]);
@@ -384,12 +405,12 @@ mod tests {
         // A warped slice resized: its far edge lands on the grid and the corners in between keep their proportions.
         let mut state = None;
         let mut shown = vec![[0.2, 0.2], [0.6, 0.25], [0.5, 0.6], [0.26, 0.55]];
-        snap_step(&mut state, 5, &shown, &[], [0.004, 0.004], grid, false);
+        snap_step(&mut state, 5, &shown, &[], [0.004, 0.004], grid, false, &[]);
         for _ in 0..40 {
             // (As the side handle does it: every point moves away from the left edge in proportion.)
             let (lo, hi) = (0.2f32, shown.iter().map(|p| p[0]).fold(f32::MIN, f32::max));
             let cur: Vec<[f32; 2]> = shown.iter().map(|p| [lo + (p[0] - lo) * (hi - lo + 0.0013) / (hi - lo), p[1]]).collect();
-            shown = snap_step(&mut state, 5, &cur, &[], [0.004, 0.004], grid, false);
+            shown = snap_step(&mut state, 5, &cur, &[], [0.004, 0.004], grid, false, &[]);
         }
         let right = shown.iter().map(|p| p[0]).fold(f32::MIN, f32::max);
         assert!(((right * grid).round() / grid - right).abs() < 1e-5, "the pulled edge is on the grid: {right}");
@@ -400,14 +421,14 @@ mod tests {
         // A corner of the box pulled (three corners move, the opposite one is the anchor): still a box, on the grid.
         let mut state = None;
         let mut shown = vec![[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]];
-        snap_step(&mut state, 4, &shown, &[], [0.004, 0.004], grid, false);
+        snap_step(&mut state, 4, &shown, &[], [0.004, 0.004], grid, false, &[]);
         for _ in 0..30 {
             let mut cur = shown.clone();
             cur[1][0] += 0.001;
             cur[2][0] += 0.001;
             cur[2][1] += 0.0007;
             cur[3][1] += 0.0007;
-            shown = snap_step(&mut state, 4, &cur, &[], [0.004, 0.004], grid, false);
+            shown = snap_step(&mut state, 4, &cur, &[], [0.004, 0.004], grid, false, &[]);
         }
         assert_eq!(shown[0], [0.25, 0.25], "the anchor");
         let same = |a: f32, b: f32| (a - b).abs() < 1e-6;
@@ -417,11 +438,11 @@ mod tests {
         // squashed onto the grid.
         let mut state = None;
         let mut shown = vec![[0.3, 0.3], [0.6, 0.3], [0.6, 0.5], [0.3, 0.5]];
-        snap_step(&mut state, 6, &shown, &[], [0.004, 0.004], grid, false);
+        snap_step(&mut state, 6, &shown, &[], [0.004, 0.004], grid, false, &[]);
         let (c, a) = ([0.45f32, 0.4f32], 0.01f32);
         for _ in 0..30 {
             let cur: Vec<[f32; 2]> = shown.iter().map(|p| [c[0] + (p[0] - c[0]) * a.cos() - (p[1] - c[1]) * a.sin(), c[1] + (p[0] - c[0]) * a.sin() + (p[1] - c[1]) * a.cos()]).collect();
-            let got = snap_step(&mut state, 6, &cur, &[], [0.004, 0.004], grid, false);
+            let got = snap_step(&mut state, 6, &cur, &[], [0.004, 0.004], grid, false, &[]);
             assert!(got.iter().zip(&cur).all(|(g, w)| (g[0] - w[0]).abs() < 1e-5 && (g[1] - w[1]).abs() < 1e-5), "a turn isn't snapped");
             shown = got;
         }
@@ -432,7 +453,7 @@ mod tests {
         cur[1][0] += 0.0007;
         let want = cur[1][0];
         // (The free point is the raw one: the mouse's travel so far, not the snapped place plus the move.)
-        let free = snap_step(&mut state, 2, &cur, &[], [0.004, 0.004], grid, true);
+        let free = snap_step(&mut state, 2, &cur, &[], [0.004, 0.004], grid, true, &[]);
         assert!((free[1][0] - want).abs() < 0.02);
     }
 }

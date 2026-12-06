@@ -129,6 +129,8 @@ pub struct OutputConfig {
     pub stage_photo_hidden: bool,
     /// The stage photo locked: no frame to drag on the canvas.
     pub stage_photo_locked: bool,
+    /// Guides on the Studio canvas (editor only): (vertical, where in output space 0..1). Snap lands on them.
+    pub guides: Vec<(bool, f32)>,
     /// The projector on this output, switched on/off and shuttered over PJLink.
     #[serde(default)]
     pub projector: Option<Projector>,
@@ -242,7 +244,7 @@ impl GridOverlay {
 
 impl Default for OutputConfig {
     fn default() -> Self {
-        Self { id: 0, name: "Output".into(), enabled: true, width: 0, height: 0, mapping: Mapping::default(), syphon: false, color: ColorGrade::default(), screen: String::new(), grid: GridOverlay::default(), stage_photo: String::new(), stage_photo_opacity: 0.5, stage_photo_rect: [0.0, 0.0, 1.0, 1.0], stage_photo_hidden: false, stage_photo_locked: false, projector: None, program: None, smooth: false, flip_x: false, flip_y: false, delay_frames: 0, frozen: false, background: String::new(), background_opacity: 1.0, stage: None }
+        Self { id: 0, name: "Output".into(), enabled: true, width: 0, height: 0, mapping: Mapping::default(), syphon: false, color: ColorGrade::default(), screen: String::new(), grid: GridOverlay::default(), stage_photo: String::new(), stage_photo_opacity: 0.5, stage_photo_rect: [0.0, 0.0, 1.0, 1.0], stage_photo_hidden: false, stage_photo_locked: false, guides: Vec::new(), projector: None, program: None, smooth: false, flip_x: false, flip_y: false, delay_frames: 0, frozen: false, background: String::new(), background_opacity: 1.0, stage: None }
     }
 }
 

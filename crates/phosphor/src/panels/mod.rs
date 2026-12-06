@@ -94,6 +94,7 @@ mod scanner;
 mod led_scan;
 mod slice_tree;
 mod inspect;
+mod guides;
 mod shape_tools;
 mod stage_photo;
 mod studio;
