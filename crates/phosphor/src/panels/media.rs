@@ -168,6 +168,27 @@ impl MediaView {
 }
 
 /// The files of `shown` that aren't marked Skip.
+/// Random: one of `shown` that can play now (not on a drive that's away, unless a copy plays) and wasn't one of the
+/// last picks (owner, 2026-12-06: "I have like 2000 clips and it chooses the same ones": picks of missing files
+/// failed and left the last clip up, and repeats came round often).
+fn random_fresh(st: &State, shown: &[usize]) -> Option<usize> {
+    use std::sync::Mutex;
+    static RECENT: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
+    let path = |i: &usize| st.comp.media_bin.get(*i).map(|m| m.path.as_str()).unwrap_or("");
+    let can_play: Vec<usize> = shown.iter().copied().filter(|i| !crate::ui::file_away(path(i)) || crate::ui::plays_away(path(i))).collect();
+    let pool = if can_play.is_empty() { shown.to_vec() } else { can_play };
+    let mut recent = RECENT.lock().ok()?;
+    // Remember up to half the pool (at most 200), so nothing comes back until most of the rest has had a turn.
+    let keep = (pool.len() / 2).min(200);
+    let fresh: Vec<usize> = pool.iter().copied().filter(|i| !recent.iter().any(|r| r == path(i))).collect();
+    let pick = crate::app::dice().pick(if fresh.is_empty() { &pool } else { &fresh }).copied()?;
+    recent.push_back(path(&pick).to_string());
+    while recent.len() > keep.max(1) {
+        recent.pop_front();
+    }
+    Some(pick)
+}
+
 fn playable(st: &State, shown: &[usize]) -> Vec<usize> {
     shown.iter().copied().filter(|&i| st.comp.media_bin.get(i).is_some_and(|m| !m.skip)).collect()
 }
@@ -631,7 +652,7 @@ pub(crate) fn apply_acts(st: &mut State, acts: Vec<MediaAct>, now: f64) {
             }
             MediaAct::RandomOne(shown) => {
                 let shown = playable(st, &shown);
-                let Some(i) = crate::app::dice().pick(&shown).copied() else { continue };
+                let Some(i) = random_fresh(st, &shown) else { continue };
                 let Some(item) = st.comp.media_bin.get(i).cloned() else { continue };
                 let target = match plays_on_layer(st) {
                     Some(id) => id,
