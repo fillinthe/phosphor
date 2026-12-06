@@ -996,6 +996,7 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
     let clipboard_len = st.fx_clipboard.len();
     let mut fx_action = None;
     let mut shape_act = None;
+    let mut combine: Option<(Vec<u64>, u64, phosphor_engine::mapping::Combine)> = None;
     let State {
         comp,
         selected_surface,
@@ -1013,6 +1014,24 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
         ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(80.0);
         let many = super::mapping_points::selected_slices(ui.ctx(), *selected_surface);
         if many.len() > 1 {
+            // Two or more masks picked: combine them into one shape (MadMapper's join / subtract / intersect).
+            let masks: Vec<u64> = many.iter().copied().filter(|id| o.mapping.masks.iter().any(|m| m.id == *id)).collect();
+            if masks.len() >= 2 {
+                crate::ui::heading(ui, format!("{} Combine {} masks", icon::UNITE, masks.len()));
+                crate::ui::toolbar(ui, |ui| {
+                    use phosphor_engine::mapping::Combine;
+                    for (glyph, how, tip) in [
+                        (icon::UNITE, Combine::Join, "Join: one mask covering everything they cover"),
+                        (icon::SUBTRACT, Combine::Subtract, "Subtract: the last-picked mask, less the others"),
+                        (icon::INTERSECT, Combine::Intersect, "Intersect: only where they all overlap"),
+                    ] {
+                        if crate::ui::small_command(ui, label(glyph, how.name())).on_hover_text(tip).clicked() {
+                            combine = Some((masks.clone(), selected_surface.unwrap_or(masks[0]), how));
+                        }
+                    }
+                });
+                ui.separator();
+            }
             super::mapping_points::group_settings(ui, &mut o.mapping, &many);
         } else if let Some(s) = o.mapping.surfaces.iter_mut().find(|s| Some(s.id) == *selected_surface) {
             ui.horizontal(|ui| {
@@ -1073,6 +1092,20 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
             super::projector::projector_settings(ui, o, projectors);
         }
     });
+    if let Some((ids, first, how)) = combine {
+        let canvas = (st.comp.width, st.comp.height);
+        let mut fresh: Vec<u64> = (0..16).map(|_| st.comp.new_id()).collect();
+        if let Some(o) = st.comp.outputs.iter_mut().find(|o| o.id == oid) {
+            let (w, h) = o.size(canvas);
+            let made = o.mapping.combine_masks(&ids, first, how, w as f32 / h.max(1) as f32, || fresh.pop().unwrap_or(u64::MAX - 1));
+            if let Some(id) = made.first() {
+                super::mapping_points::select_slices(ui.ctx(), &mut st.selected_surface, made.clone());
+                st.selected_surface = Some(*id);
+            } else {
+                st.notice = Some(crate::ui::notice::problem("Those masks don't make a shape together (Intersect: do they overlap?)"));
+            }
+        }
+    }
     if let Some(a) = shape_act {
         use super::shape_tools::ShapeAct;
         let new = st.comp.new_id();

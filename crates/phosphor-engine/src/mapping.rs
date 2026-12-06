@@ -13,7 +13,7 @@ mod windows;
 pub use align::Align;
 pub use bend::{Bend, inside};
 pub use groups::SliceGroup;
-pub use shape_ops::ShapeBox;
+pub use shape_ops::{Combine, ShapeBox};
 pub use transform::{CanvasShape, ShapeTransform, TransformPart};
 
 /// A corner-pinned quad. Coordinates are output-space 0..1 with the origin at the top-left.
