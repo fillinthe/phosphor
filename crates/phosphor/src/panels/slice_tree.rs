@@ -225,10 +225,9 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
                 ui.add(egui::Label::new(RichText::new(icon::CIRCLES_THREE).color(accent())).selectable(false))
                     .on_hover_text(format!("Blend: {} (right-click the row to change it)", blend.name()));
             }
-            if room > 300.0 || *locked {
-                let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
-                crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: its points can't be dragged or nudged");
-            }
+            // Always there (owner, 2026-12-05: "a lock on the mask and slice and photo so I don't accidentally click them").
+            let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
+            crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: its points can't be dragged or nudged");
             if room > 300.0 || solo {
                 crate::ui::icon_toggle(ui, &mut solo, "S").on_hover_text("Solo: the output shows only the soloed slices (to see which is which on the real object)");
             }
@@ -251,9 +250,11 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
         }
         let name = m.name.clone();
         let is_picked = picked.contains(&id) || *selected == Some(id);
-        let (enabled, opacity, invert) = (&mut m.enabled, &mut m.opacity, &mut m.invert);
+        let (enabled, opacity, invert, locked) = (&mut m.enabled, &mut m.opacity, &mut m.invert, &mut m.locked);
         let r = layer_row(ui, indent, is_picked, icon::SELECTION, &name, Some(MASK_COLOR), enabled, |ui| {
             Level::percent(opacity, "").default(1.0).width(FADE_W).tip("How strongly this mask hides").show(ui);
+            let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
+            crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: it can't be dragged on the canvas");
             if ui.available_width() > 150.0 || *invert {
                 crate::ui::icon_toggle(ui, invert, icon::SELECTION_INVERSE).on_hover_text("Inverted: only the inside of the mask shows");
             }

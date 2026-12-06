@@ -3,11 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 
+mod align;
 mod bend;
 mod groups;
 mod shadow;
 mod transform;
 mod windows;
+pub use align::Align;
 pub use bend::{Bend, inside};
 pub use groups::SliceGroup;
 pub use transform::{CanvasShape, ShapeTransform, TransformPart};
@@ -1100,6 +1102,9 @@ pub struct Mask {
     /// Attached to this slice: the points are in the slice's own square (0..1) and follow it when it moves or warps.
     #[serde(default)]
     pub attached: Option<u64>,
+    /// Locked: it can't be dragged on the canvas (nothing moves by accident once it's lined up).
+    #[serde(default)]
+    pub locked: bool,
     /// Per point: a bezier handle, the offset from the point to the curve's pull after it (the pull before it is the
     /// mirror image). Missing = automatic (straight sides, or smooth with Smooth on).
     #[serde(default)]
@@ -1164,7 +1169,7 @@ impl crate::model::Choice for MaskEdge {
 
 impl Default for Mask {
     fn default() -> Self {
-        Self { id: 0, name: "Mask".into(), enabled: true, points: vec![[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]], invert: false, feather: 0.0, smooth: false, corners: Vec::new(), attached: None, handles: Vec::new(), edge: MaskEdge::Centre, transform: ShapeTransform::default(), feather_mod: None, group: None, opacity: 1.0 }
+        Self { id: 0, name: "Mask".into(), enabled: true, points: vec![[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]], invert: false, feather: 0.0, smooth: false, corners: Vec::new(), attached: None, locked: false, handles: Vec::new(), edge: MaskEdge::Centre, transform: ShapeTransform::default(), feather_mod: None, group: None, opacity: 1.0 }
     }
 }
 
@@ -1867,6 +1872,16 @@ impl Mapping {
         }
         let n = self.masks.len() + 1;
         self.masks.push(Mask { id, name: format!("Drawn {n}"), points, smooth: true, ..Default::default() });
+        self.masks.last_mut()
+    }
+
+    /// A mask through exactly these points (traced point by point): straight edges, sharp corners.
+    pub fn add_mask_points(&mut self, id: u64, points: Vec<[f32; 2]>) -> Option<&mut Mask> {
+        if points.len() < 3 {
+            return None;
+        }
+        let n = self.masks.len() + 1;
+        self.masks.push(Mask { id, name: format!("Traced {n}"), points, smooth: false, ..Default::default() });
         self.masks.last_mut()
     }
 

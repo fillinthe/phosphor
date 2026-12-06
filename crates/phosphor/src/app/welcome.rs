@@ -10,7 +10,7 @@ impl PhosphorApp {
         }
         let mut open = true;
         let mut pick: Option<usize> = None;
-        egui::Window::new("New from a template").collapsible(false).resizable(false).open(&mut open).anchor(egui::Align2::CENTER_CENTER, [0.0, -40.0]).show(ctx, |ui| {
+        crate::ui::dialog(ctx, "New from a template").resizable(false).open(&mut open).show(ctx, |ui| {
             ui.set_width(420.0);
             for (k, (name, about, _)) in phosphor_engine::TEMPLATES.iter().enumerate() {
                 crate::ui::toolbar(ui, |ui| {
@@ -38,10 +38,8 @@ impl PhosphorApp {
         let mut close = false;
         let mut action: Option<super::Tab> = None;
         let mut go: Option<crate::menu::Action> = None;
-        egui::Window::new("Welcome to Phosphor")
-            .collapsible(false)
+        crate::ui::dialog(ctx, "Welcome to Phosphor")
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, -40.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_width(440.0);

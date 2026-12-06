@@ -248,7 +248,6 @@ impl PhosphorApp {
             .resizable(true)
             .default_size([880.0, 560.0])
             .min_size([560.0, 360.0])
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 egui::Panel::left("projects_sources").resizable(false).exact_size(190.0).show(ui, |ui| {

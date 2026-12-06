@@ -391,7 +391,21 @@ pub fn mapping_handles(ui: &mut egui::Ui, frame: egui::Rect, mapping: &mut Mappi
     // Masks: drag points, + between points adds one, right-click a point to delete it, make it a sharp corner or give
     // it bezier handles.
     use phosphor_engine::mapping::{mask_to_output, output_to_mask};
-    let surfaces = &mapping.surfaces;
+    // Attached masks ride on their slice where it shows: moved by its Transform, as the output draws it (they were
+    // drawn on the slice's untransformed frame, so the mask on the output sat off from its outline; owner,
+    // 2026-12-05).
+    let aspect = frame.width() / frame.height().max(1.0);
+    let shown_surfaces: Vec<phosphor_engine::mapping::Surface> = mapping
+        .surfaces
+        .iter()
+        .map(|s| {
+            let mut c = s.clone();
+            let t = std::mem::take(&mut c.transform);
+            t.apply(&mut c, &phosphor_engine::ModInputs::default(), aspect);
+            c
+        })
+        .collect();
+    let surfaces = &shown_surfaces;
     for m in mapping.masks.iter_mut().filter(|m| !hidden.contains(&m.id)) {
         let id = ui.id().with(("mask", m.id));
         let color = if m.enabled { MASK_COLOR } else { crate::theme::faint() };
@@ -407,6 +421,14 @@ pub fn mapping_handles(ui: &mut egui::Ui, frame: egui::Rect, mapping: &mut Mappi
         now_outline(ui, frame, &m.transform, placed.clone(), phosphor_engine::mapping::Mask::outline, color);
         let n = out.len().max(1) as f32;
         let centre = out.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+        // A locked mask shows where it is and what it does, with nothing to grab.
+        if m.locked {
+            let g = ui.painter().layout_no_wrap(format!("{} MASK (locked)", icon::LOCK), egui::FontId::proportional(10.0), color);
+            let at = to_screen(centre) + egui::vec2(-g.size().x / 2.0, 14.0);
+            ui.painter().rect_filled(egui::Rect::from_min_size(at, g.size()).expand(2.0), 3.0, Color32::from_black_alpha(190));
+            ui.painter().galley(at, g, color);
+            continue;
+        }
         let mut d = [0.0, 0.0];
         let r = point_handle(ui, id.with("move"), to_screen(centre), frame, color, true, &mut d);
         if r.clicked() || r.drag_started() {

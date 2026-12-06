@@ -37,9 +37,11 @@ pub(crate) fn tree_row(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig,
     }
     let picked = is_picked(ui.ctx(), o.id);
     let mut shown = !o.stage_photo_hidden;
-    let opacity = &mut o.stage_photo_opacity;
+    let (opacity, locked) = (&mut o.stage_photo_opacity, &mut o.stage_photo_locked);
     let r = super::slice_tree::layer_row(ui, 14.0, picked, icon::IMAGE, "Stage photo", Some(crate::theme::weak()), &mut shown, |ui| {
         Level::percent(opacity, "").default(0.5).width(super::slice_tree::FADE_W).tip("How strongly the stage photo shows (only here, never on the output)").show(ui);
+        let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
+        crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: no frame to drag on the canvas");
     });
     o.stage_photo_hidden = !shown;
     if r.clicked() {
@@ -87,7 +89,7 @@ pub(crate) fn paint(p: &egui::Painter, frame: egui::Rect, o: &phosphor_engine::O
 /// The picked photo's frame and handles (after the slices' handles, so they win while it's picked). The first time
 /// it's picked a photo still filling the output takes its own shape (fitted inside the output).
 pub(crate) fn handles(ui: &mut egui::Ui, key: egui::Id, frame: egui::Rect, o: &mut phosphor_engine::OutputConfig, tex: Option<egui::TextureId>) {
-    if o.stage_photo.is_empty() || o.stage_photo_hidden || !is_picked(ui.ctx(), o.id) {
+    if o.stage_photo.is_empty() || o.stage_photo_hidden || o.stage_photo_locked || !is_picked(ui.ctx(), o.id) {
         return;
     }
     let photo_aspect = tex.and_then(|t| ui.ctx().tex_manager().read().meta(t).map(|m| m.size[0] as f32 / m.size[1].max(1) as f32));

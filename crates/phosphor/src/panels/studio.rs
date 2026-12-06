@@ -48,6 +48,8 @@ enum TreeAction {
     ImportMask(u64),
     /// A mask drawn by hand on output `.0` (output space points).
     DrawnMask(u64, Vec<[f32; 2]>),
+    /// A mask traced point by point: exactly these corners.
+    TracedMask(u64, Vec<[f32; 2]>),
     /// A line slice drawn by hand on output `.0`.
     DrawnLine(u64, Vec<[f32; 2]>),
     Duplicate(u64),
@@ -180,7 +182,7 @@ fn apply_action(st: &mut State, action: Option<TreeAction>) {
     let canvas = (st.comp.width, st.comp.height);
     // Anything new goes into the layout showing now.
     let added = match &action {
-        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
+        Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::TracedMask(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
         _ => None,
     };
     apply(st, action, canvas);
@@ -252,6 +254,15 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
             let id = st.comp.new_id();
             if let Some(o) = st.comp.output_mut(oid)
                 && o.mapping.add_mask_stroke(id, &stroke).is_some()
+            {
+                o.mapping.enabled = true;
+                st.selected_surface = Some(id);
+            }
+        }
+        Some(TreeAction::TracedMask(oid, points)) => {
+            let id = st.comp.new_id();
+            if let Some(o) = st.comp.output_mut(oid)
+                && o.mapping.add_mask_points(id, points).is_some()
             {
                 o.mapping.enabled = true;
                 st.selected_surface = Some(id);
@@ -399,13 +410,14 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         toggle(ui, &mut vs.snap, label(icon::MAGNET, "Snap")).on_hover_text(format!("A dragged point lands on another slice's point nearby, otherwise on the grid; a dragged or resized slice lands on the grid without bending. Hold {} while dragging to place it freely", crate::menu::command_key()));
         super::output::grid_toggle(ui, &mut o.grid);
         toggle(ui, &mut o.mapping.test_pattern, "Slice test pattern").on_hover_text("A test pattern inside every slice instead of its picture (checks each slice's own alignment)");
-        if toggle(ui, &mut vs.drawing, label(icon::PENCIL_SIMPLE, "Draw mask")).on_hover_text("Drag on the canvas to draw a mask by hand (it becomes a smooth outline you can edit)").changed() && vs.drawing {
+        if toggle(ui, &mut vs.drawing, label(icon::PENCIL_SIMPLE, "Draw mask")).on_hover_text("Click point by point to trace a mask (click the first point, double-click or Enter to close it; Escape cancels), or drag to draw one freehand").changed() && vs.drawing {
             vs.drawing_line = false;
         }
         if toggle(ui, &mut vs.drawing_line, label(icon::LINE_SEGMENTS, "Draw line")).on_hover_text("Drag on the canvas to draw a line slice by hand (edges, outlines, LED-like strips)").changed() && vs.drawing_line {
             vs.drawing = false;
         }
         stage_photo_menu(ui, o);
+        align_menu(ui, o, *selected_surface);
         if crate::ui::toggle(ui, &mut edit_on_output, "Edit on output (E)").changed() {
             output.lock().unwrap().entry(oid).or_default().edit_mapping = edit_on_output;
         }
@@ -475,6 +487,46 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
             }
         }
         p.rect_stroke(frame, 0.0, Stroke::new(1.0, crate::theme::line()), StrokeKind::Outside);
+        // Tracing a mask point by point (owner, 2026-12-05: "draw a mask myself and not have to manipulate a square
+        // 1000 times"): each click a corner, the first point (or a double-click, or Enter) closes it.
+        if vs.drawing {
+            let pen_id = key.with("pen");
+            let mut pen: Vec<[f32; 2]> = ui.ctx().data(|d| d.get_temp(pen_id)).unwrap_or_default();
+            let to_out = |p: egui::Pos2| [(p.x - frame.left()) / frame.width(), (p.y - frame.top()) / frame.height()];
+            let to_scr = |q: [f32; 2]| egui::pos2(frame.left() + q[0] * frame.width(), frame.top() + q[1] * frame.height());
+            let mut close = false;
+            if bg.clicked_by(egui::PointerButton::Primary)
+                && let Some(p) = bg.interact_pointer_pos()
+            {
+                if pen.len() >= 3 && to_scr(pen[0]).distance(p) < 10.0 {
+                    close = true;
+                } else {
+                    pen.push(to_out(p));
+                }
+            }
+            let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+            if (bg.double_clicked() || enter) && pen.len() >= 3 {
+                close = true;
+            }
+            if escape {
+                pen.clear();
+            }
+            if !pen.is_empty() {
+                let mut pts: Vec<egui::Pos2> = pen.iter().map(|q| to_scr(*q)).collect();
+                if let Some(h) = bg.hover_pos() {
+                    pts.push(h);
+                }
+                p.add(egui::Shape::line(pts, Stroke::new(2.0, MASK_COLOR)));
+                for (i, q) in pen.iter().enumerate() {
+                    p.circle_filled(to_scr(*q), if i == 0 && pen.len() >= 3 { 6.0 } else { 4.0 }, MASK_COLOR);
+                }
+            }
+            if close {
+                action = Some(TreeAction::TracedMask(o.id, std::mem::take(&mut pen)));
+                vs.drawing = false;
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(pen_id, pen));
+        }
         if vs.drawing || vs.drawing_line {
             let to_out = |p: egui::Pos2| [(p.x - frame.left()) / frame.width(), (p.y - frame.top()) / frame.height()];
             let mut stroke: Vec<[f32; 2]> = ui.ctx().data(|d| d.get_temp(stroke_id)).unwrap_or_default();
@@ -490,7 +542,9 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
                 let pts: Vec<egui::Pos2> = stroke.iter().map(|q| egui::pos2(frame.left() + q[0] * frame.width(), frame.top() + q[1] * frame.height())).collect();
                 p.add(egui::Shape::line(pts, Stroke::new(2.0, if vs.drawing_line { accent() } else { MASK_COLOR })));
             }
-            if bg.drag_stopped_by(egui::PointerButton::Primary) {
+            // (A drag while a traced mask is under way doesn't end it as a freehand one.)
+            let tracing = ui.ctx().data(|d| d.get_temp::<Vec<[f32; 2]>>(key.with("pen"))).is_some_and(|p| !p.is_empty());
+            if bg.drag_stopped_by(egui::PointerButton::Primary) && !(vs.drawing && tracing) {
                 let stroke = std::mem::take(&mut stroke);
                 action = Some(if vs.drawing_line { TreeAction::DrawnLine(o.id, stroke) } else { TreeAction::DrawnMask(o.id, stroke) });
                 vs.drawing = false;
@@ -544,6 +598,29 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, vs));
     apply_action(st, action);
+}
+
+/// Align: line the selected slices and masks up (one alone: with the output), or space three or more evenly.
+fn align_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selected: Option<u64>) {
+    use phosphor_engine::mapping::Align;
+    let ids = super::mapping_points::selected_slices(ui.ctx(), selected);
+    ui.add_enabled_ui(!ids.is_empty(), |ui| {
+        ui.menu_button(label(icon::ALIGN_CENTER_HORIZONTAL, "Align"), |ui| {
+            hint(ui, if ids.len() == 1 { "One selected: lines up with the output" } else { "Lines them up with each other (Shift-click to select several)" });
+            for (k, a) in Align::ALL.into_iter().enumerate() {
+                if k == 3 || k == 6 {
+                    ui.separator();
+                }
+                let few = matches!(a, Align::DistributeX | Align::DistributeY) && ids.len() < 3;
+                if ui.add_enabled_ui(!few, |ui| crate::ui::command(ui, a.name())).inner.on_disabled_hover_text("Select three or more").clicked() {
+                    o.mapping.align(&ids, a);
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_hover_text("Line up or space out the selected slices and masks (locked ones stay)");
+    });
 }
 
 /// "Stage photo": pick a photo of the stage taken from the projector, how strongly it shows, or remove it.
