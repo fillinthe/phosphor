@@ -151,12 +151,20 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                     SliceAct::DuplicateGroup(id) => action = Some(TreeAction::DuplicateGroup(o.id, id)),
                 }
             }
+            // Add, MadMapper's way: a row of icons (their words on hover).
             crate::ui::toolbar(ui, |ui| {
                 ui.add_space(14.0);
-                if crate::ui::small_command(ui, label(icon::PLUS, "Slice")).clicked() {
+                if crate::ui::small_command(ui, icon::POLYGON).on_hover_text("Add a slice (a picture surface you can corner-pin and warp)").clicked() {
                     action = Some(TreeAction::AddSlice(o.id));
                 }
-                ui.menu_button(label(icon::PLUS, "Mask"), |ui| {
+                ui.separator();
+                use phosphor_engine::mapping::MaskShape;
+                for (glyph, shape) in [(icon::SQUARE, MaskShape::Rectangle), (icon::CIRCLE, MaskShape::Circle), (icon::TRIANGLE, MaskShape::Triangle), (icon::HEXAGON, MaskShape::Hexagon), (icon::STAR, MaskShape::Star)] {
+                    if crate::ui::small_command(ui, glyph).on_hover_text(format!("Add a {} mask (hides its inside; Invert keeps only the inside)", shape.name().to_lowercase())).clicked() {
+                        action = Some(TreeAction::AddMask(o.id, shape, None));
+                    }
+                }
+                ui.menu_button(icon::SELECTION_PLUS, |ui| {
                     let slice = o.mapping.slice_of(*selected_surface).map(|s| (s.id, s.name.clone()));
                     if let Some((shape, on)) = super::mapping::mask_shape_items(ui, slice.as_ref().map(|(id, name)| (*id, name.as_str()))) {
                         action = Some(TreeAction::AddMask(o.id, shape, on));
@@ -164,7 +172,9 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                     if import_mask_item(ui) {
                         action = Some(TreeAction::ImportMask(o.id));
                     }
-                });
+                })
+                .response
+                .on_hover_text("More masks: every shape, a mask riding on the selected slice, or masks from a drawing or picture");
                 super::stage_photo::add_button(ui, o);
             });
             ui.add_space(6.0);
@@ -372,11 +382,11 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         hint(ui, format!("{:.0}%", vs.zoom * 100.0));
         // Show only the selected slices on the output (and projector) while this is on.
         let mut solo = !o.mapping.solo.is_empty();
-        toggle(ui, &mut solo, label(icon::CROSSHAIR, "Only selected")).on_hover_text("The output shows only the selected slice(s), so you can see which is which on the real object");
+        crate::ui::icon_toggle(ui, &mut solo, icon::CROSSHAIR).on_hover_text("Only selected: the output shows only the selected slice(s), so you can see which is which on the real object");
         let slices: Vec<u64> = many.iter().copied().filter(|id| o.mapping.surfaces.iter().any(|s| s.id == *id)).collect();
         o.mapping.solo = if solo { if slices.is_empty() { o.mapping.solo.clone() } else { slices.clone() } } else { Vec::new() };
         // Saved sets: pick one to select those slices and show only them.
-        ui.menu_button(label(icon::STACK, "Sets"), |ui| {
+        ui.menu_button(icon::STACK, |ui| {
             if o.mapping.solo_sets.is_empty() {
                 crate::ui::empty_note(ui, "Select some slices, then save them as a set to show on their own in one click.");
             }
@@ -407,21 +417,21 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         });
         let now = ui.input(|i| i.time);
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(STUDIO_SHOWN), now));
-        toggle(ui, &mut vs.snap, label(icon::MAGNET, "Snap")).on_hover_text(format!("A dragged point lands on another slice's point nearby, otherwise on the grid; a dragged or resized slice lands on the grid without bending. Hold {} while dragging to place it freely", crate::menu::command_key()));
+        crate::ui::icon_toggle(ui, &mut vs.snap, icon::MAGNET).on_hover_text(format!("Snap: a dragged point lands on another slice's point nearby, otherwise on the grid; a dragged or resized slice lands on the grid without bending. Hold {} while dragging to place it freely", crate::menu::command_key()));
         super::output::grid_toggle(ui, &mut o.grid);
-        toggle(ui, &mut o.mapping.test_pattern, "Slice test pattern").on_hover_text("A test pattern inside every slice instead of its picture (checks each slice's own alignment)");
-        if toggle(ui, &mut vs.drawing, label(icon::PENCIL_SIMPLE, "Draw mask")).on_hover_text("Click point by point to trace a mask (click the first point, double-click or Enter to close it; Escape cancels), or drag to draw one freehand").changed() && vs.drawing {
+        crate::ui::icon_toggle(ui, &mut o.mapping.test_pattern, icon::CHECKERBOARD).on_hover_text("Slice test pattern: a test pattern inside every slice instead of its picture (checks each slice's own alignment)");
+        if crate::ui::icon_toggle(ui, &mut vs.drawing, icon::PEN_NIB).on_hover_text("Draw a mask: click point by point to trace a mask (click the first point, double-click or Enter to close it; Escape cancels), or drag to draw one freehand").changed() && vs.drawing {
             vs.drawing_line = false;
         }
-        if toggle(ui, &mut vs.drawing_line, label(icon::LINE_SEGMENTS, "Draw line")).on_hover_text("Drag on the canvas to draw a line slice by hand (edges, outlines, LED-like strips)").changed() && vs.drawing_line {
+        if crate::ui::icon_toggle(ui, &mut vs.drawing_line, icon::LINE_SEGMENTS).on_hover_text("Draw a line slice: drag on the canvas to draw a line slice by hand (edges, outlines, LED-like strips)").changed() && vs.drawing_line {
             vs.drawing = false;
         }
         stage_photo_menu(ui, o);
         align_menu(ui, o, *selected_surface);
-        if crate::ui::toggle(ui, &mut edit_on_output, "Edit on output (E)").changed() {
+        if crate::ui::icon_toggle(ui, &mut edit_on_output, icon::MONITOR_PLAY).on_hover_text("Edit on the output (E): the handles show on the output window itself").changed() {
             output.lock().unwrap().entry(oid).or_default().edit_mapping = edit_on_output;
         }
-        help(ui, &format!("Pinch or {}-scroll to zoom, two-finger scroll or middle-drag to pan · click a point or press Tab, then arrows nudge it (Shift = 10 px) · Snap: points land on the grid or on other slices' points", crate::menu::command_key()));
+        ui.label(RichText::new(icon::INFO).color(crate::theme::weak())).on_hover_text(format!("Pinch or {}-scroll to zoom, two-finger scroll or middle-drag to pan · click a point or press Tab, then arrows nudge it (Shift = 10 px) · Snap: points land on the grid or on other slices' points", crate::menu::command_key()));
     });
     let area = ui.available_rect_before_wrap();
     let (out_area, in_area) = match vs.view {
@@ -605,7 +615,7 @@ fn align_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selected
     use phosphor_engine::mapping::Align;
     let ids = super::mapping_points::selected_slices(ui.ctx(), selected);
     ui.add_enabled_ui(!ids.is_empty(), |ui| {
-        ui.menu_button(label(icon::ALIGN_CENTER_HORIZONTAL, "Align"), |ui| {
+        ui.menu_button(icon::ALIGN_CENTER_HORIZONTAL, |ui| {
             hint(ui, if ids.len() == 1 { "One selected: lines up with the output" } else { "Lines them up with each other (Shift-click to select several)" });
             for (k, a) in Align::ALL.into_iter().enumerate() {
                 if k == 3 || k == 6 {
@@ -625,7 +635,7 @@ fn align_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig, selected
 
 /// "Stage photo": pick a photo of the stage taken from the projector, how strongly it shows, or remove it.
 fn stage_photo_menu(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig) {
-    let text = if o.stage_photo.is_empty() { label(icon::IMAGE, "Stage photo…") } else { label(icon::IMAGE, "Stage photo") };
+    let text = icon::IMAGE.to_string();
     crate::ui::field_menu(ui, text, |ui| {
         ui.set_min_width(260.0);
         help(ui, "A photo of the stage taken from where the projector stands: line the slices up with it. Only shows here, never on the output.");

@@ -1444,14 +1444,14 @@ pub(crate) fn import_masks(st: &mut State) {
 /// "Import mask…" as a button of its own (the Studio's toolbar: it was only inside the SVG menu).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn import_mask_button(ui: &mut egui::Ui, st: &mut State) {
-    if crate::ui::command(ui, label(icon::FILE_ARROW_DOWN, "Import mask…")).on_hover_text(IMPORT_MASK_TIP).clicked() {
+    if crate::ui::command(ui, icon::FILE_ARROW_DOWN).on_hover_text(format!("Import masks… {IMPORT_MASK_TIP}")).clicked() {
         import_masks(st);
     }
 }
 
 pub(crate) fn svg_menu(ui: &mut egui::Ui, st: &mut State) {
     #[cfg(not(target_arch = "wasm32"))]
-    ui.menu_button(label(icon::FILE_SVG, "SVG / EPS"), |ui| {
+    ui.menu_button(icon::FILE_SVG, |ui| {
         let oid = st.mapping_output;
         if crate::ui::command(ui, "Export the mapping…").on_hover_text("Every slice and mask of this output as a drawing (SVG for the venue, a cutter or another app; PDF to print; PNG for a picture). Pick the kind by the file name's ending.").clicked() {
             st.dialogs.save_file(crate::dialogs::Purpose::ExportMappingSvg(oid), ("Drawing", &["svg", "png", "pdf"]), "Mapping.svg");
@@ -1461,7 +1461,9 @@ pub(crate) fn svg_menu(ui: &mut egui::Ui, st: &mut State) {
             import_masks(st);
             ui.close();
         }
-    });
+    })
+    .response
+    .on_hover_text("SVG / EPS: export the mapping as a drawing, or bring masks and lines in from one");
 }
 
 pub(crate) fn venue_menu(ui: &mut egui::Ui, st: &mut State) {

@@ -70,7 +70,7 @@ pub(crate) fn tree_row(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig,
 
 /// "+ Photo" (for the row of + buttons under the tree): choose a stage photo when there's none.
 pub(crate) fn add_button(ui: &mut egui::Ui, o: &phosphor_engine::OutputConfig) {
-    if o.stage_photo.is_empty() && crate::ui::small_command(ui, label(icon::PLUS, "Photo")).on_hover_text("A photo of the real stage to line slices up with or trace (only here, never on the output)").clicked() {
+    if o.stage_photo.is_empty() && crate::ui::small_command(ui, icon::IMAGE).on_hover_text("Add a stage photo: a photo of the real stage to line slices up with or trace (only here, never on the output)").clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(super::mapping::PICK_STAGE_PHOTO), o.id));
     }
 }

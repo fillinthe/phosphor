@@ -123,7 +123,7 @@ fn layouts_bar(ui: &mut egui::Ui, mapping: &mut Mapping, acts: &mut Vec<SliceAct
             });
         }
         let tip = if layouts.is_empty() { "Make what's on this output Layout 1, and a new empty Layout 2 to build another arrangement in" } else { "Another arrangement of this output (starts empty and faded out)" };
-        if crate::ui::small_command(ui, label(icon::PLUS, "Layout")).on_hover_text(tip).clicked() {
+        if crate::ui::small_command(ui, icon::FOLDER_SIMPLE_PLUS).on_hover_text(format!("Add a layout: {tip}")).clicked() {
             acts.push(SliceAct::AddLayout);
         }
     });
