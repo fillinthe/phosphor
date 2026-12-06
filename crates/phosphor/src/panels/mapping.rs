@@ -451,10 +451,13 @@ pub fn mapping_handles(ui: &mut egui::Ui, frame: egui::Rect, mapping: &mut Mappi
         } else {
             "MASK: hides inside"
         };
-        let g = ui.painter().layout_no_wrap(what.to_string(), egui::FontId::proportional(10.0), color);
-        let at = to_screen(centre) + egui::vec2(-g.size().x / 2.0, 14.0);
-        ui.painter().rect_filled(egui::Rect::from_min_size(at, g.size()).expand(2.0), 3.0, Color32::from_black_alpha(190));
-        ui.painter().galley(at, g, color);
+        // Only on the picked mask (several masks' words piled up in the middle; owner's test 2026-12-05).
+        if is_selected {
+            let g = ui.painter().layout_no_wrap(what.to_string(), egui::FontId::proportional(10.0), color);
+            let at = to_screen(centre) + egui::vec2(-g.size().x / 2.0, 14.0);
+            ui.painter().rect_filled(egui::Rect::from_min_size(at, g.size()).expand(2.0), 3.0, Color32::from_black_alpha(190));
+            ui.painter().galley(at, g, color);
+        }
         r.on_hover_text(format!("{}: drag to move the mask. {}", m.name, if m.invert { "Only the picture inside it shows: everything outside is black." } else { "The picture inside it is blacked out." }));
         // The same transform box as slices: drag a side to stretch, a corner to scale, the knob to turn. It works on
         // the mask as placed on the output, then goes back into an attached mask's slice square.
@@ -730,7 +733,7 @@ pub(crate) fn mapping(ui: &mut egui::Ui, st: &mut State) {
     output_strip(ui, st, 54.0);
     crate::ui::toolbar(ui, |ui| {
         venue_menu(ui, st);
-        svg_menu(ui, st);
+        svg_menu(ui, st, false);
         outputs_actions(ui, st);
         help(ui, CANVAS_HELP);
     });
@@ -1444,14 +1447,15 @@ pub(crate) fn import_masks(st: &mut State) {
 /// "Import mask…" as a button of its own (the Studio's toolbar: it was only inside the SVG menu).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn import_mask_button(ui: &mut egui::Ui, st: &mut State) {
-    if crate::ui::command(ui, icon::FILE_ARROW_DOWN).on_hover_text(format!("Import masks… {IMPORT_MASK_TIP}")).clicked() {
+    if crate::ui::command(ui, label(icon::FILE_ARROW_DOWN, "Import masks…")).on_hover_text(IMPORT_MASK_TIP).clicked() {
         import_masks(st);
     }
 }
 
-pub(crate) fn svg_menu(ui: &mut egui::Ui, st: &mut State) {
+/// `words`: the name beside the icon (inside a menu, where an icon alone says nothing).
+pub(crate) fn svg_menu(ui: &mut egui::Ui, st: &mut State, words: bool) {
     #[cfg(not(target_arch = "wasm32"))]
-    ui.menu_button(icon::FILE_SVG, |ui| {
+    ui.menu_button(if words { label(icon::FILE_SVG, "SVG / EPS drawings") } else { icon::FILE_SVG.to_string() }, |ui| {
         let oid = st.mapping_output;
         if crate::ui::command(ui, "Export the mapping…").on_hover_text("Every slice and mask of this output as a drawing (SVG for the venue, a cutter or another app; PDF to print; PNG for a picture). Pick the kind by the file name's ending.").clicked() {
             st.dialogs.save_file(crate::dialogs::Purpose::ExportMappingSvg(oid), ("Drawing", &["svg", "png", "pdf"]), "Mapping.svg");

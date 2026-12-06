@@ -180,7 +180,7 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
         }
         ui.menu_button(icon::DOTS_THREE, |ui| {
             venue_menu(ui, st);
-            super::mapping::svg_menu(ui, st);
+            super::mapping::svg_menu(ui, st, true);
             #[cfg(not(target_arch = "wasm32"))]
             super::mapping::import_mask_button(ui, st);
             outputs_actions(ui, st);
@@ -1104,6 +1104,7 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
                     if s.line.is_none() && s.model.is_none() && crate::ui::small_command(ui, label(icon::FRAME_CORNERS, "Picture's shape")).on_hover_text("A straight rectangle with the picture's own proportions (no stretching), as tall as the slice is now").clicked() {
                         s.match_picture_shape(canvas, size);
                     }
+                    help(ui, "Click a point on the canvas (or press Tab) to place it by number.");
                 });
                 shape_act = super::shape_tools::shape_section(ui, &mut o.mapping, sid, size, false);
                 if let Some(s) = o.mapping.surfaces.iter_mut().find(|s| s.id == sid) {

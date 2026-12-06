@@ -124,7 +124,6 @@ pub(crate) fn point_keys(ui: &egui::Ui, mapping: &mut Mapping, selected: Option<
 /// The selected point's X / Y in output pixels (Studio properties). Nothing when no point of `s` is selected.
 pub(crate) fn point_fields(ui: &mut egui::Ui, s: &mut Surface, size: (u32, u32)) {
     let Some((_, i)) = selected_point(ui.ctx()).filter(|(sid, _)| *sid == s.id) else {
-        help(ui, "Click a point on the canvas (or press Tab) to place it by number.");
         return;
     };
     let locked = s.locked;

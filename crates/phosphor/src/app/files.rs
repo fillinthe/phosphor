@@ -563,6 +563,10 @@ impl PhosphorApp {
             if self.bench.is_some() {
                 println!("OPENED_FILE {}", path.display());
             }
+            // A project or show opened from the Finder / Dock: the Projects window (shown at start) isn't wanted on top.
+            if !matches!(crate::open_files::kind(&path), crate::open_files::Opened::Other) {
+                self.state.projects.open = false;
+            }
             match crate::open_files::kind(&path) {
                 crate::open_files::Opened::Project(p) => {
                     // (Asks first when the project open now has unsaved edits or is on the outputs.)
