@@ -46,6 +46,18 @@ pub fn back_up(project: &Path, unix_secs: u64, auto: bool) -> std::io::Result<Op
 
 /// "2026-10-22 14-05-33" (UTC) from Unix seconds: sorts by time, and is safe in a file name.
 pub fn stamp(unix_secs: u64) -> String {
+    let (date, secs) = civil(unix_secs);
+    format!("{date} {:02}-{:02}-{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+/// "2026-10-22 14:05 UTC" from Unix seconds: when something happened, for a person to read.
+pub fn readable(unix_secs: u64) -> String {
+    let (date, secs) = civil(unix_secs);
+    format!("{date} {:02}:{:02} UTC", secs / 3600, secs / 60 % 60)
+}
+
+/// The UTC date ("2026-10-22") and the seconds into that day.
+fn civil(unix_secs: u64) -> (String, u64) {
     let days = (unix_secs / 86_400) as i64;
     let secs = unix_secs % 86_400;
     // Days since 1970-01-01 → civil date (Howard Hinnant's algorithm).
@@ -58,7 +70,7 @@ pub fn stamp(unix_secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02} {:02}-{:02}-{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+    (format!("{y:04}-{m:02}-{d:02}"), secs)
 }
 
 pub fn now_secs() -> u64 {
@@ -74,6 +86,7 @@ mod tests {
         assert_eq!(stamp(0), "1970-01-01 00-00-00");
         assert_eq!(stamp(1_792_677_933), "2026-10-22 14-05-33");
         assert_eq!(stamp(951_782_400), "2000-02-29 00-00-00");
+        assert_eq!(readable(1_796_464_775), "2026-12-05 09:59 UTC");
     }
 
     #[test]

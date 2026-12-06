@@ -132,6 +132,62 @@ fn tail_of(text: &str, max: usize) -> &str {
     &text[from..]
 }
 
+/// The time an entry of crash.log starts with: "[1796464775] panicked at …" → 1796464775.
+fn entry_stamp(line: &str) -> Option<(u64, &str)> {
+    let (stamp, rest) = line.strip_prefix('[')?.split_once(']')?;
+    Some((stamp.parse().ok()?, rest.trim_start()))
+}
+
+/// When the last entry of crash.log happened.
+fn last_stamp(log: &str) -> Option<u64> {
+    log.lines().rev().find_map(|l| entry_stamp(l).map(|(t, _)| t))
+}
+
+/// The end of crash.log for a report: each entry dated ("[2026-12-05 09:59 UTC] panicked at …"), and a run of the
+/// same entry (a freeze panicking every 10 s until it was ended) shown once, with how many more and when the last
+/// was. At most 40 lines and 3000 bytes, the newest kept.
+fn crash_log_lines(log: &str) -> String {
+    // (stamp, the entry's text without its stamp, how many more of the same, the last one's stamp)
+    let mut entries: Vec<(Option<u64>, String, usize, Option<u64>)> = Vec::new();
+    for line in log.lines() {
+        match entry_stamp(line) {
+            Some((at, rest)) => entries.push((Some(at), rest.to_string(), 0, None)),
+            None => match entries.last_mut() {
+                Some(e) => {
+                    e.1.push('\n');
+                    e.1.push_str(line);
+                }
+                None => entries.push((None, line.to_string(), 0, None)),
+            },
+        }
+    }
+    let mut runs: Vec<(Option<u64>, String, usize, Option<u64>)> = Vec::new();
+    for e in entries {
+        match runs.last_mut() {
+            Some(run) if run.0.is_some() && run.1 == e.1 => {
+                run.2 += 1;
+                run.3 = e.0;
+            }
+            _ => runs.push(e),
+        }
+    }
+    let mut out = String::new();
+    for (at, text, more, last) in runs {
+        if let Some(at) = at {
+            out.push_str(&format!("[{}] ", crate::backups::readable(at)));
+        }
+        out.push_str(&text);
+        out.push('\n');
+        if more > 0 {
+            let until = last.map(|t| format!(", the last at {}", crate::backups::readable(t))).unwrap_or_default();
+            out.push_str(&format!("[the same {more} more time{}{until}]\n", if more == 1 { "" } else { "s" }));
+        }
+    }
+    let tail: Vec<&str> = out.lines().rev().take(40).collect();
+    let tail: String = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+    tail_of(&tail, 3000).to_string()
+}
+
 /// A log line for a crash report sent by itself: only what kind of thing happened, no file paths or names (they're
 /// cut at the first path, quote or arrow). A GPU error line keeps what failed: wgpu writes `label = ''` before the
 /// cause, and cutting there left only "In Device::create_texture, label =" (report 2026-11-27 on an M2 Max); its
@@ -389,17 +445,19 @@ fn diagnostics_named(st: &mut State, crash: bool) -> String {
     if !crash {
         out.push_str(&cameras_line(st));
     }
+    // (A report, sent by itself or written by someone, carries only what crash.log gained since the last crash
+    // report: an old crash, already sent, never reads as today's. Report 2026-12-06: Report a problem carried the end
+    // of the whole log, a freeze from the day before, and its "[1796464775]" stamps didn't say when.)
     #[cfg(not(target_arch = "wasm32"))]
-    // (A crash report carries only what crash.log gained since the last one: never an old crash again.)
-    if let Some(log) = if crash { Some(crate::recovery::unreported_crash_log()) } else { crate::recovery::crash_log_path().and_then(|p| std::fs::read_to_string(p).ok()) } {
-        let tail: Vec<&str> = log.lines().rev().take(40).collect();
-        let tail: String = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
-        let tail = tail_of(&tail, 3000).to_string();
+    {
+        let tail = crash_log_lines(&crate::recovery::unreported_crash_log());
         if !tail.trim().is_empty() {
             out.push_str("\ncrash.log (end):\n");
             out.push_str(&tail);
         } else if crash {
             out.push_str("\nNothing new in crash.log: this run ended without a panic or a freeze being logged.\n");
+        } else if let Some(at) = crate::recovery::crash_log_path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|log| last_stamp(&log)) {
+            out.push_str(&format!("\nNothing new in crash.log since the last crash report (its last entry: {}).\n", crate::backups::readable(at)));
         }
     }
     // What happened just before: the end of this run's session log (what was played, effects added, outputs, slow
@@ -668,6 +726,33 @@ mod tests {
         let ids = ["blur", "isf:bad_tv", "blur", "custom:my_secret_name"];
         assert_eq!(super::effects_line(ids.into_iter()), "Effects: blur ×2, isf:bad_tv, own shader\n");
         assert_eq!(super::effects_line([].into_iter()), "");
+    }
+
+    #[test]
+    fn the_crash_log_says_when_and_shows_a_repeated_entry_once() {
+        let mut log = String::from("[1792834698] froze (no heartbeat for 20 s); restarted by the watchdog\n");
+        for t in [1_796_464_775, 1_796_464_785, 1_796_464_795] {
+            log.push_str(&format!("[{t}] panicked at vendor/epaint/src/mutex.rs:81:17:\nDEBUG PANIC: Failed to acquire RwLock read after 10s. Deadlock?\n"));
+        }
+        log.push_str("[1796465217] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 10 s before the end\n");
+        let t = super::crash_log_lines(&log);
+        assert_eq!(
+            t,
+            "[2026-10-24 09:38 UTC] froze (no heartbeat for 20 s); restarted by the watchdog\n\
+             [2026-12-05 09:59 UTC] panicked at vendor/epaint/src/mutex.rs:81:17:\n\
+             DEBUG PANIC: Failed to acquire RwLock read after 10s. Deadlock?\n\
+             [the same 2 more times, the last at 2026-12-05 09:59 UTC]\n\
+             [2026-12-05 10:06 UTC] ended by SIGTERM (told to end from outside, not by quitting)\n  last frame: 10 s before the end"
+        );
+        assert_eq!(super::last_stamp(&log), Some(1_796_465_217));
+        assert_eq!(super::crash_log_lines(""), "");
+        // The one line the account server keeps still finds the panic under a dated stamp.
+        assert_eq!(
+            crate::crash_report::summary_line("crash", &format!("crash.log (end):\n{t}")),
+            "Phosphor: crash: ended by SIGTERM (told to end from outside, not by quitting)"
+        );
+        let panic = super::crash_log_lines("[1796464775] panicked at vendor/epaint/src/mutex.rs:81:17:\nDEBUG PANIC: Deadlock?\n[1796464785] panicked at vendor/epaint/src/mutex.rs:81:17:\nDEBUG PANIC: Deadlock?\n");
+        assert_eq!(crate::crash_report::summary_line("crash", &panic), "Phosphor: crash: panicked at mutex.rs:81:17 DEBUG PANIC: Deadlock?");
     }
 
     #[test]

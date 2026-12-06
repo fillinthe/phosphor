@@ -142,7 +142,8 @@ pub fn summary_line(kind: &str, report: &str) -> String {
             .iter()
             .rposition(|l| l.contains("panicked at") || l.contains("froze (") || l.contains("] crashed: SIG") || l.contains("] ended "))
             .map(|i| {
-                let first = lines[i].trim_start_matches(|c: char| c == '[' || c.is_ascii_digit() || c == ']' || c == ' ');
+                // (Without the entry's stamp: "[1795036128] " or, dated, "[2026-12-05 09:59 UTC] ".)
+                let first = lines[i].strip_prefix('[').and_then(|l| l.split_once(']')).map_or(lines[i], |(_, rest)| rest).trim_start();
                 // (Not the heading of the next section: "session log (recent):", nor the window's state at the last
                 // frame, which would split one cause into many.)
                 let next = lines
