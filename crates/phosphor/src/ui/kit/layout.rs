@@ -245,3 +245,25 @@ mod tile_tests {
         }
     }
 }
+
+/// A column's width the user can drag: a divider at `x` (a line over `y`, lit under the pointer), the width it gives
+/// kept per `id` (also through restarts) and held to `range`. `grows_left` = a right-hand column (dragging left
+/// widens it). Returns the width to draw the column at.
+pub(crate) fn dragged_width(ui: &mut egui::Ui, id: egui::Id, x: f32, y: egui::Rangef, default: f32, range: egui::Rangef, grows_left: bool) -> f32 {
+    let mut w: f32 = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id, default));
+    let grab = egui::Rect::from_x_y_ranges(egui::Rangef::new(x - 4.0, x + 4.0), y);
+    let r = ui.interact(grab, id.with("divider"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    if r.dragged() {
+        let dx = r.drag_delta().x;
+        w += if grows_left { -dx } else { dx };
+    }
+    if r.double_clicked() {
+        w = default;
+    }
+    w = w.clamp(range.min, range.max.max(range.min));
+    ui.ctx().data_mut(|d| d.insert_persisted(id, w));
+    let lit = r.hovered() || r.dragged();
+    let stroke = if lit { egui::Stroke::new(2.0, crate::theme::accent()) } else { egui::Stroke::new(1.0, crate::theme::line()) };
+    ui.painter().vline(x, y, stroke);
+    w
+}

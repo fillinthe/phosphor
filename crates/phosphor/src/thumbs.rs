@@ -256,15 +256,20 @@ mod native {
             // An image sequence: where its numbers start and its frame rate, before the input.
             let start = crate::media::sequence::first_number(path).unwrap_or(0).to_string();
             let sequence: &[&str] = if crate::media::sequence::is_sequence(path) { &["-start_number", &start, "-framerate", crate::media::sequence::RATE] } else { &[] };
-            let out = crate::os::command(ffmpeg)
-                .args(["-v", "error"])
-                .args(sequence)
-                .args(["-ss", "0.5", "-i", path, "-frames:v", "1", "-vf", &format!("scale={size}:-2"), "-f", "image2pipe", "-vcodec", "png", "-"])
-                .stdin(Stdio::null())
-                .stderr(Stdio::null())
-                .output()
-                .ok()?;
-            image::load_from_memory(&out.stdout).ok()?
+            // Half a second in (past a fade from black); a clip shorter than that (X's GIFs: 0.5 s, 2026-12-05) has no
+            // frame there, so then its first.
+            let frame = |at: &str| {
+                crate::os::command(&ffmpeg)
+                    .args(["-v", "error"])
+                    .args(sequence)
+                    .args(["-ss", at, "-i", path, "-frames:v", "1", "-vf", &format!("scale={size}:-2"), "-f", "image2pipe", "-vcodec", "png", "-"])
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output()
+                    .ok()
+                    .and_then(|out| image::load_from_memory(&out.stdout).ok())
+            };
+            frame("0.5").or_else(|| frame("0"))?
         } else {
             crate::media::decode_still(path).ok()?.thumbnail(size, size)
         };
@@ -350,6 +355,24 @@ mod evict_tests {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    /// A clip shorter than the half second a thumbnail is taken at (X's GIFs) still gets one: its first frame.
+    #[test]
+    fn a_very_short_clip_has_a_thumbnail() {
+        let Some(ffmpeg) = crate::stream::ffmpeg_path() else { return };
+        let dir = std::env::temp_dir().join(format!("phosphor-thumbshort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let clip = dir.join("short.mp4");
+        let made = crate::os::command(&ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=0.4", "-pix_fmt", "yuv420p"])
+            .arg(&clip)
+            .status()
+            .is_ok_and(|s| s.success());
+        if made {
+            assert!(super::native_build(clip.to_str().unwrap()).is_some(), "a 0.4 s clip has a thumbnail");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn sized_pictures_are_bigger_than_thumbnails() {
         let icon = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icon-1024.png");

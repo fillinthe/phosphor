@@ -95,17 +95,21 @@ pub(crate) fn studio(ui: &mut egui::Ui, st: &mut State) {
         return;
     }
     let full = ui.available_rect_before_wrap();
-    let left_w = 230.0f32.min(full.width() * 0.22);
-    let right_w = 340.0f32.min(full.width() * 0.3);
+    // Both side columns are as wide as you drag their dividers (double-click: back to the default); the canvas keeps
+    // at least 300 points.
+    let (left_id, right_id) = (egui::Id::new("studio_left_w"), egui::Id::new("studio_right_w"));
+    let stored = |id: egui::Id, default: f32| ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id, default));
+    let (left_now, right_now) = (stored(left_id, 230.0), stored(right_id, 340.0));
+    let left_max = (full.width() - right_now - 316.0).max(160.0);
+    let left_w = crate::ui::dragged_width(ui, left_id, full.left() + left_now.min(left_max) + 4.0, full.y_range(), 230.0, egui::Rangef::new(160.0, left_max), false);
+    let right_max = (full.width() - left_w - 316.0).max(220.0);
+    let right_w = crate::ui::dragged_width(ui, right_id, full.right() - right_now.min(right_max) - 4.0, full.y_range(), 340.0, egui::Rangef::new(220.0, right_max), true);
     let left = egui::Rect::from_min_size(full.min, egui::vec2(left_w, full.height()));
     let right = egui::Rect::from_min_max(egui::pos2(full.right() - right_w, full.top()), full.max);
     let center = egui::Rect::from_min_max(egui::pos2(left.right() + 8.0, full.top()), egui::pos2(right.left() - 8.0, full.bottom()));
     tree(&mut part(ui, left), st);
     canvases(&mut part(ui, center), st);
     properties(&mut part(ui, right), st);
-    let p = ui.painter();
-    p.vline(left.right() + 4.0, full.y_range(), Stroke::new(1.0, crate::theme::line()));
-    p.vline(right.left() - 4.0, full.y_range(), Stroke::new(1.0, crate::theme::line()));
     ui.allocate_rect(full, Sense::hover());
 }
 
