@@ -852,6 +852,21 @@ pub(crate) fn media_tile(
     if star.clicked() {
         acts.push(MediaAct::Favorite(i));
     }
+    // Skip, top-left, the same way (owner, 2026-12-06: "instead of having to right click to do it all the time"):
+    // shown while the pointer is over the tile; on a skipped file it's the way back.
+    let skip_rect = egui::Rect::from_min_size(thumb_rect.left_top() + egui::vec2(2.0, 2.0), egui::vec2(20.0, 20.0));
+    let skip = ui.interact(skip_rect, ui.id().with(("skip", &item.path)), Sense::click());
+    if resp.hovered() || skip.hovered() {
+        let glyph = if item.skip { icon::PLAY } else { icon::PROHIBIT };
+        let color = if skip.hovered() { Color32::WHITE } else { crate::theme::over_picture(150) };
+        let p = ui.painter();
+        let font = egui::FontId::proportional(15.0);
+        p.text(skip_rect.center() + egui::vec2(0.5, 1.0), egui::Align2::CENTER_CENTER, glyph, font.clone(), Color32::from_black_alpha(160));
+        p.text(skip_rect.center(), egui::Align2::CENTER_CENTER, glyph, font, color);
+    }
+    if skip.on_hover_text(if item.skip { "Skipped: click to play it again" } else { "Skip it: stays here, dimmed, and never plays (Random, Shuffle, autopilot pass it by)" }).clicked() {
+        acts.push(MediaAct::Skip(i));
+    }
     let click_plays = media_click_plays();
     let (on_click, on_double) = tile_acts(i, item.skip, click_plays);
     match on_double {
