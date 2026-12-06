@@ -179,10 +179,9 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
             // pushed to the right edge, so every group's switch and fade line up.
             // (The switch sits in the rows' lock column, the fade under theirs: one width for both, owner 2026-12-05.)
             let gap = ui.spacing().item_spacing.x;
-            let tail = SLOT_W + FADE_W + 2.0 * gap;
+            let tail = 3.0 * SLOT_W + FADE_W + 4.0 * gap;
             let edge = ui.clip_rect().right().min(ui.max_rect().right()) - 6.0;
             let r = crate::ui::pick_item_cut(ui, all_picked, &text, edge - ui.cursor().left() - tail).on_hover_text("Click to select everything in it");
-            let fade_w = FADE_W + SLOT_W + gap;
             ui.add_space((edge - ui.cursor().left() - tail + gap).max(0.0));
             crate::ui::mapped_badge(ui, &r, &target);
             if r.clicked() {
@@ -201,7 +200,15 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
             }
             // Its own fade, on top of each slice's and mask's (mappable; layouts crossfade with it).
             // On / off without moving the fader (mappable).
-            Level::percent(&mut g.opacity, "").default(1.0).width(fade_w).target(ControlTarget::SliceOpacity(gid)).switch(&mut g.enabled, Some(target.clone())).show(ui);
+            // The same columns as the rows: its eye (on / off, mappable), two empty columns, its fade.
+            slot(ui, |ui| {
+                let e = crate::ui::eye_toggle(ui, &mut g.enabled);
+                crate::ui::mapped_badge(ui, &e, &target);
+                e.right_menu(|ui| crate::ui::learn_items(ui, &target));
+            });
+            slot(ui, |_| {});
+            slot(ui, |_| {});
+            Level::percent(&mut g.opacity, "").default(1.0).width(FADE_W).target(ControlTarget::SliceOpacity(gid)).show(ui);
             r.right_menu(|ui| {
                 crate::ui::rename_item(ui, ("slice_group", gid), &name);
                 if !is_layout {
@@ -298,7 +305,11 @@ pub(crate) const SLOT_W: f32 = 30.0;
 
 /// One icon column of a row's end (`add` may draw nothing: the column stays, so the others line up).
 pub(crate) fn slot(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    ui.allocate_ui_with_layout(egui::vec2(SLOT_W, crate::ui::CONTROL_H), egui::Layout::top_down(egui::Align::Center), add);
+    ui.allocate_ui_with_layout(egui::vec2(SLOT_W, crate::ui::CONTROL_H), egui::Layout::top_down(egui::Align::Center), |ui| {
+        // (An empty column keeps its width: it shrank to nothing and the group rows' fade slid left.)
+        ui.set_min_size(egui::vec2(SLOT_W, crate::ui::CONTROL_H));
+        add(ui);
+    });
 }
 
 /// The lock column of a row: open / shut padlock.
@@ -324,10 +335,14 @@ pub(crate) fn layer_row(ui: &mut egui::Ui, indent: f32, picked: bool, glyph: &st
     ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 0.0, if *shown { edge } else { edge.gamma_multiply(0.35) });
     let words = if !*shown { ui.visuals().weak_text_color() } else { colour.unwrap_or_else(|| ui.visuals().strong_text_color()) };
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(6.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+        // The row's switches together at its end, in the same columns on every row (owner, 2026-12-06: show / hide,
+        // lock and the rest "should sit together"): eye · solo or invert · lock · fade.
         tail(ui);
+        slot(ui, |ui| {
+            crate::ui::eye_toggle(ui, shown);
+        });
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add(egui::Label::new(RichText::new(icon::DOTS_SIX_VERTICAL).color(ui.visuals().weak_text_color())).selectable(false));
-            crate::ui::eye_toggle(ui, shown);
             ui.add(egui::Label::new(RichText::new(format!("{glyph} {name}")).color(words)).truncate().selectable(false));
         });
     });
