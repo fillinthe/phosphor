@@ -18,6 +18,20 @@ pub struct Clock {
     pub bar_by_hand: bool,
 }
 
+/// `heard` folded onto `now`'s octave when it's a double, half, 1.5x or 2/3 of it (within 4%): the beat detector
+/// hearing off-beats or a half-time section isn't a tempo change.
+pub fn same_octave(heard: f32, now: f32) -> f32 {
+    if now <= 0.0 {
+        return heard;
+    }
+    for k in [2.0f32, 0.5, 1.5, 2.0 / 3.0] {
+        if ((heard / k - now) / now).abs() < 0.04 {
+            return heard / k;
+        }
+    }
+    heard
+}
+
 impl Clock {
     pub fn new(bpm: f32) -> Self {
         Self { bpm, follow_audio: true, follow_midi: true, anchor: 0.0, taps: Vec::new(), last_beat: 0, downbeat: Downbeat::default(), bar_by_hand: false }
@@ -66,6 +80,8 @@ impl Clock {
         if !self.follow_audio || confidence < 0.6 || bpm <= 0.0 {
             return;
         }
+        // Heard at double or half the tempo it's on (or 1.5x / 2/3 for a moment): the same tempo, not a new one.
+        let bpm = same_octave(bpm, self.bpm);
         self.bpm += (bpm - self.bpm) * 0.35;
         let beats = self.beats(now);
         let target = beats.round();
@@ -416,4 +432,17 @@ pub fn utc_time() -> (u32, u8) {
     let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // 1 January 1970 was a Thursday.
     ((secs % 86_400) as u32, ((secs / 86_400 + 4) % 7) as u8)
+}
+
+#[cfg(test)]
+mod octave_tests {
+    #[test]
+    fn double_and_half_tempos_are_the_same_tempo() {
+        assert!((super::same_octave(202.0, 101.0) - 101.0).abs() < 0.01);
+        assert!((super::same_octave(50.4, 101.0) - 100.8).abs() < 0.01);
+        assert_eq!(super::same_octave(128.0, 101.0), 128.0, "a real change stays");
+        assert_eq!(crate::audio::dance_range(201.0), 100.5);
+        assert_eq!(crate::audio::dance_range(64.0), 128.0);
+        assert_eq!(crate::audio::dance_range(128.0), 128.0);
+    }
 }

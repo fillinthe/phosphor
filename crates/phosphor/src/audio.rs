@@ -39,6 +39,22 @@ impl Envelope {
 }
 
 
+/// A tempo put in the range dance music is felt in (78 to 156 BPM) by halving or doubling: kicks heard on the
+/// off-beats too read as twice the tempo, and the clock jumped between the two (owner, 2026-12-06: "jumping all over").
+pub fn dance_range(bpm: f32) -> f32 {
+    let mut b = bpm;
+    if !(b.is_finite() && b > 0.0) {
+        return bpm;
+    }
+    while b >= 156.0 {
+        b /= 2.0;
+    }
+    while b < 78.0 {
+        b *= 2.0;
+    }
+    b
+}
+
 /// Kick/beat detection from low-frequency energy, plus a tempo estimate from the gaps between beats.
 pub struct BeatTracker {
     /// Higher = needs a stronger kick (1.2 … 3).
@@ -101,7 +117,7 @@ impl BeatTracker {
         // The mean of the agreeing gaps, not the median: beat times are quantised to frames (16.7 ms at 60 fps),
         // so a median lands on a whole number of frames (128 BPM reads as 128.6); the mean averages that out.
         let mean = agreeing.iter().sum::<f32>() / agreeing.len().max(1) as f32;
-        self.bpm = 60.0 / mean.max(0.1);
+        self.bpm = dance_range(60.0 / mean.max(0.1));
     }
 
     pub fn reset(&mut self) {
