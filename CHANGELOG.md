@@ -4,6 +4,28 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.46 (2026-12-06)
+
+- Mapping Studio, laid out like other mapping apps: the list of slices and masks with what you picked under it on the
+  left, the Input and Output views side by side, and the add buttons (slice, shapes, masks, stage photo) along the top
+  of the list.
+- Draw a mask point by point on the Output view: Shift keeps a line straight, Delete (or Cmd+Z) takes back the last
+  point, Enter or the first point closes it, Esc cancels.
+- Click a layout or group in the list and whatever you add or draw next goes into it.
+- Every row of the slice list has its show / hide, solo or invert, lock and fade in the same columns.
+- Quitting with unsaved changes asks to save; the next start offers what you were working on.
+- Sliders show a small notch at their default value (double-click goes back to it).
+- G-Drop visualizers are picture tiles that play with the sound while the pointer is on them.
+- The Mixer reads left to right in the same order as the layer list.
+- Media: a skip button on each tile, the View button shows how it's sorted, click a sort again to turn it around,
+  hover shows just the name, and a skipped file does nothing when clicked.
+- Random picks files that can play right now and doesn't repeat until most of the others have had a turn.
+- Your X likes and bookmarks bring in videos as well as GIFs; Load more shows how far it is; a problem with signing
+  in opens a window that says how to fix it. Followed accounts can be dragged into order.
+- The status bar shows the sound level (click it for the Audio settings).
+- The beat detector no longer jumps between a tempo and double or half of it.
+- Movies with Auto-match on start already at the beat's speed.
+
 ## 0.5.45 (2026-12-05)
 
 - Updates show how far the download is ("Downloading… 12 of 40 MB"), so a slow connection doesn't look stuck.
