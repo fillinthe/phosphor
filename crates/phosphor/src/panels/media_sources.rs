@@ -713,7 +713,7 @@ pub(crate) fn account_header(ui: &mut egui::Ui, view: &mut MediaView, account_di
         crate::ui::field_menu(ui, label(icon::GEAR, "Account"), |ui| {
             ui.set_min_width(300.0);
             // X accounts: GIFs only, or their videos too (the next Refresh brings them in).
-            if let Some(a) = view.following.accounts.iter_mut().find(|a| a.site == crate::online::following::Site::X && a.feed == crate::online::following::Feed::Posts && a.dir().is_some_and(|d| d.to_string_lossy() == account_dir))
+            if let Some(a) = view.following.accounts.iter_mut().find(|a| a.site == crate::online::following::Site::X && a.dir().is_some_and(|d| d.to_string_lossy() == account_dir))
                 && crate::ui::toggle(ui, &mut a.videos, label(icon::FILM_STRIP, "Videos too")).on_hover_text("Bring in this account's videos as well as its animated GIFs (Refresh to get them)").changed()
             {
                 view.following.save();

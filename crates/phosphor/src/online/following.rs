@@ -64,7 +64,9 @@ impl Account {
 
     /// One of your own lists: X likes / bookmarks, Instagram saved (needs your name).
     pub fn mine(site: Site, feed: Feed, name: &str) -> Account {
-        Account { site, name: name.to_string(), feed, videos: false }
+        // Your own likes / bookmarks: what you picked, videos included (most of them are videos: owner, 2026-12-06,
+        // "it is not loading any of my new likes").
+        Account { site, name: name.to_string(), feed, videos: true }
     }
 
     /// Its folder's name and how it's listed: "@name (X)", "My likes (X)", "My saved (Instagram)".
