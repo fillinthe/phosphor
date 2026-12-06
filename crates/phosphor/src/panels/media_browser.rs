@@ -304,7 +304,6 @@ fn browse(ui: &mut egui::Ui, st: &mut State, acts: &mut Vec<MediaAct>) {
                     acts.push(MediaAct::Keep(all));
                 }
                 Some(src::FollowAct::PickLibrary) => st.dialogs.pick_folder(crate::dialogs::Purpose::LibraryFolder),
-                Some(src::FollowAct::Problem(text)) => st.notice = Some(crate::ui::notice::problem(text)),
                 Some(act) => follow_fetch(st, act, &base, ui.ctx()),
                 None => {}
             }
@@ -522,7 +521,7 @@ fn follow_fetch(st: &mut State, act: src::FollowAct, account_dir: &str, ctx: &eg
             Some(a) => fl::refresh(&fl::Following { accounts: vec![a], ..view.following.clone() }, Some(ctx.clone())),
             None => fl::refresh(&view.following, Some(ctx.clone())),
         },
-        src::FollowAct::KeepAll | src::FollowAct::PickLibrary | src::FollowAct::Problem(_) => return,
+        src::FollowAct::KeepAll | src::FollowAct::PickLibrary => return,
         src::FollowAct::More => {
             let Some(a) = view.following.accounts.iter().find(|a| a.dir().is_some_and(|d| d.to_string_lossy() == account_dir)).cloned() else { return };
             fl::more(&view.following, &a, Some(ctx.clone()))

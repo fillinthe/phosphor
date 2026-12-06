@@ -306,6 +306,32 @@ impl Entry {
     }
 }
 
+fn problem_key() -> egui::Id {
+    egui::Id::new("follow_problem_window")
+}
+
+/// Following stopped on something to fix (sign-in, Full Disk Access): a window in the middle until OK.
+fn follow_problem_window(ctx: &egui::Context) {
+    let Some((title, text, blocked)) = ctx.data(|d| d.get_temp::<(String, String, bool)>(problem_key())) else { return };
+    let mut close = false;
+    crate::ui::dialog(ctx, crate::ui::label(icon::WARNING, title.as_str())).id(problem_key()).resizable(false).default_width(420.0).show(ctx, |ui| {
+        ui.label(text.as_str());
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if blocked && cfg!(target_os = "macos") && crate::ui::action_button(ui, crate::ui::Act::Go, crate::ui::label(icon::SHIELD_CHECK, "Open Full Disk Access")).on_hover_text("Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor").clicked() {
+                crate::os::open("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
+                close = true;
+            }
+            if crate::ui::command(ui, "OK").clicked() {
+                close = true;
+            }
+        });
+    });
+    if close {
+        ctx.data_mut(|d| d.remove_temp::<(String, String, bool)>(problem_key()));
+    }
+}
+
 /// What a source-list row asked for.
 pub(crate) enum SourceAct {
     Pick(MediaSource, Option<String>),
@@ -632,8 +658,6 @@ pub(crate) enum FollowAct {
     KeepAll,
     /// Pick the library folder.
     PickLibrary,
-    /// Loading stopped on something the user has to fix (sign-in, Full Disk Access): say it out loud, once.
-    Problem(String),
 }
 
 /// "Load more" (the next older clips): under a followed account's tiles. Grayed out while a fetch runs.
@@ -712,22 +736,22 @@ pub(crate) fn account_header(ui: &mut egui::Ui, view: &mut MediaView, account_di
         });
         if let Some(l) = line {
             let blocked = l == crate::online::following::NEEDS_DISK_ACCESS;
-            // Grey words alone were missed (owner, 2026-12-05: likes stopped at 33, "no warning"): a notice too, once
-            // per message.
             let stopped = blocked || l.contains("wants you signed in") || l.contains(" said no");
-            let key = egui::Id::new(("follow_warned", &account_dir));
-            if stopped && ui.ctx().data(|d| d.get_temp::<String>(key)).as_deref() != Some(l.as_str()) {
-                ui.ctx().data_mut(|d| d.insert_temp(key, l.clone()));
-                if refresh.is_none() {
-                    refresh = Some(FollowAct::Problem(format!("Couldn't load more of {}: {l}", label.clone().unwrap_or_default())));
+            if stopped {
+                // A problem opens a window of its own, once per message: words in the panel went unnoticed and pushed
+                // the clips down when they came (owner, 2026-12-05).
+                let seen = egui::Id::new(("follow_warned", &account_dir));
+                if ui.ctx().data(|d| d.get_temp::<String>(seen)).as_deref() != Some(l.as_str()) {
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(seen, l.clone());
+                        d.insert_temp(problem_key(), (format!("Couldn't load more of {}", label.clone().unwrap_or_default()), l.clone(), blocked));
+                    });
                 }
             }
-            hint(ui, l);
-            // The page where macOS lets Phosphor read other apps' data (the browser's sign-in).
-            if blocked && cfg!(target_os = "macos") && crate::ui::small_command(ui, crate::ui::label(icon::SHIELD_CHECK, "Full Disk Access…")).on_hover_text("Opens System Settings: turn Phosphor on in the list, then quit and reopen Phosphor").clicked() {
-                crate::os::open("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
-            }
+            // (Progress, "looking…" / "3 new", shows on the account's row in the list on the left: words coming and going
+            // here pushed the clips around.)
         }
+        follow_problem_window(ui.ctx());
     });
     refresh
 }
