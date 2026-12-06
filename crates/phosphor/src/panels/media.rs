@@ -184,12 +184,13 @@ pub(crate) fn set_media_click_plays(on: bool) {
     CLICK_PLAYS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// What a click and a double-click on a tile do: (click, double-click). A skipped file only shows what it is.
-fn tile_acts(i: usize, skip: bool, click_plays: bool) -> (MediaAct, Option<MediaAct>) {
+/// What a click and a double-click on a tile do: (click, double-click). A skipped file does nothing (it opened its
+/// file info, which was jarring: owner, 2026-12-06); right-click › Play it again brings it back.
+fn tile_acts(i: usize, skip: bool, click_plays: bool) -> (Option<MediaAct>, Option<MediaAct>) {
     match (skip, click_plays) {
-        (true, _) => (MediaAct::Info(i), None),
-        (false, true) => (MediaAct::Assign(i), None),
-        (false, false) => (MediaAct::Pick(i), Some(MediaAct::Assign(i))),
+        (true, _) => (None, None),
+        (false, true) => (Some(MediaAct::Assign(i)), None),
+        (false, false) => (Some(MediaAct::Pick(i)), Some(MediaAct::Assign(i))),
     }
 }
 
@@ -398,15 +399,13 @@ fn media_classic(ui: &mut egui::Ui, st: &mut State) {
 
     // Where a click plays (the selected layer, else a new one) and every layer for "Play on".
     let layers: Vec<(u64, String)> = st.comp.layers.iter().rev().map(|l| (l.id, l.name.clone())).collect();
-    let click_target = plays_on_layer(st).and_then(|id| layers.iter().find(|(l, _)| *l == id)).map(|(_, n)| n.clone());
     let mut playing: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     for l in st.comp.layers.iter().filter(|l| l.enabled) {
         if let SourceSpec::Movie { path: Some(p), .. } | SourceSpec::Image { path: Some(p), .. } = &l.source {
             playing.entry(p.clone()).or_default().push(l.name.clone());
         }
     }
-    let uses = st.comp.media_uses();
-    let targets = MediaTargets { layers: &layers, click: click_target.as_deref(), playing: &playing, uses: &uses, picked: st.media_view.picked.as_deref() };
+    let targets = MediaTargets { layers: &layers, playing: &playing, picked: st.media_view.picked.as_deref() };
     let State { comp, thumbs, .. } = st;
     crate::ui::column_scroll(ui).auto_shrink(false).show(ui, |ui| {
         if comp.media_bin.is_empty() {
@@ -723,11 +722,8 @@ pub(crate) fn apply_acts(st: &mut State, acts: Vec<MediaAct>, now: f64) {
 /// The layers a media file can be played on, and the one a click plays it on (None = a new layer).
 pub(crate) struct MediaTargets<'a> {
     pub layers: &'a [(u64, String)],
-    pub click: Option<&'a str>,
     /// Files on screen now (path → the layers showing them), marked on their tiles.
     pub playing: &'a std::collections::HashMap<String, Vec<String>>,
-    /// How many layers and clips use each file.
-    pub uses: &'a std::collections::HashMap<String, usize>,
     /// The tile last clicked (`MediaView::picked`).
     pub picked: Option<&'a str>,
 }
@@ -817,7 +813,7 @@ pub(crate) fn media_tile(
         p.text(thumb_rect.left_top() + egui::vec2(4.0, 3.0), egui::Align2::LEFT_TOP, icon::BOOKMARKS_SIMPLE, egui::FontId::proportional(11.0), crate::theme::over_picture(180));
     }
     // What comes with it when it plays: its own effects, changed speed / direction, a trim.
-    let comes_with = super::layers::badge_chip(p, thumb_rect, &media_extras(item));
+    super::layers::badge_chip(p, thumb_rect, &media_extras(item));
     // Star (registered after the tile so it gets the click).
     let star_rect = egui::Rect::from_min_size(thumb_rect.right_top() + egui::vec2(-22.0, 2.0), egui::vec2(20.0, 20.0));
     let star = ui.interact(star_rect, ui.id().with(("star", &item.path)), Sense::click());
@@ -839,23 +835,13 @@ pub(crate) fn media_tile(
     let (on_click, on_double) = tile_acts(i, item.skip, click_plays);
     match on_double {
         Some(a) if resp.double_clicked() => acts.push(a),
-        _ if resp.clicked() => acts.push(on_click),
+        _ if resp.clicked() => acts.extend(on_click),
         _ => {}
     }
-    let play = if click_plays { "Click" } else { "Double-click" };
-    let click = match (item.skip, targets.click) {
-        (true, _) => "Skipped: it stays here but doesn't play. Click: see what it is · right-click › Play it again".to_string(),
-        (false, Some(name)) => format!("{play}: play on \"{name}\" · drag onto any layer or clip slot · right-click: Play on…"),
-        (false, None) => format!("{play}: play on a new layer · drag onto any layer or clip slot · right-click: Play on…"),
-    };
-    let showing = on.map_or(String::new(), |ls| format!("\nOn screen now: {}", ls.join(", ")));
-    let used = match targets.uses.get(&item.path).copied().unwrap_or(0) {
-        0 => "\nNot used by any layer or clip".to_string(),
-        1 => "\nUsed by 1 layer or clip".to_string(),
-        n => format!("\nUsed by {n} layers and clips"),
-    };
-    let credit = item.credit.as_ref().map_or(String::new(), |c| format!("\nCredit: {}", c.line()));
-    resp.on_hover_text(format!("{}{credit}{comes_with}{showing}{used}\n{click}", item.path)).right_field_menu(|ui| {
+    // The pointer on a tile: its name only (the path, credit, uses and how-tos crowded every hover; owner, 2026-12-06).
+    // Everything else is in right-click › File info.
+    let tip = if item.skip { format!("{} (skipped)", item.name) } else { item.name.clone() };
+    resp.on_hover_text(tip).right_field_menu(|ui| {
         // (Skipped: nothing here plays it; "Play it again" below brings these back.)
         if !item.skip {
             ui.menu_button(label(icon::PLAY, "Play on"), |ui| {
@@ -1063,9 +1049,9 @@ mod click_tests {
     /// file only ever shows what it is.
     #[test]
     fn a_click_picks_and_a_double_click_plays() {
-        assert!(matches!(tile_acts(3, false, false), (MediaAct::Pick(3), Some(MediaAct::Assign(3)))));
-        assert!(matches!(tile_acts(3, false, true), (MediaAct::Assign(3), None)));
-        assert!(matches!(tile_acts(3, true, false), (MediaAct::Info(3), None)));
-        assert!(matches!(tile_acts(3, true, true), (MediaAct::Info(3), None)));
+        assert!(matches!(tile_acts(3, false, false), (Some(MediaAct::Pick(3)), Some(MediaAct::Assign(3)))));
+        assert!(matches!(tile_acts(3, false, true), (Some(MediaAct::Assign(3)), None)));
+        assert!(matches!(tile_acts(3, true, false), (None, None)));
+        assert!(matches!(tile_acts(3, true, true), (None, None)));
     }
 }

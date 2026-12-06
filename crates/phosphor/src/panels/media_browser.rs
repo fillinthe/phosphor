@@ -416,9 +416,6 @@ fn browse(ui: &mut egui::Ui, st: &mut State, acts: &mut Vec<MediaAct>) {
         .rev()
         .map(|l| (l.id, l.name.clone()))
         .collect();
-    let click_target = super::media::plays_on_layer(st)
-        .and_then(|id| layers.iter().find(|(l, _)| *l == id))
-        .map(|(_, n)| n.clone());
     let mut playing: std::collections::HashMap<String, Vec<String>> =
         std::collections::HashMap::new();
     for l in st.comp.layers.iter().filter(|l| l.enabled) {
@@ -428,13 +425,10 @@ fn browse(ui: &mut egui::Ui, st: &mut State, acts: &mut Vec<MediaAct>) {
             playing.entry(p.clone()).or_default().push(l.name.clone());
         }
     }
-    let uses = st.comp.media_uses();
     let picked = st.media_view.picked.clone();
     let targets = MediaTargets {
         layers: &layers,
-        click: click_target.as_deref(),
         playing: &playing,
-        uses: &uses,
         picked: picked.as_deref(),
     };
     let collections = st.comp.media_collections.clone();
