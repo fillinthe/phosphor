@@ -68,11 +68,9 @@ fn live_inputs(ui: &mut egui::Ui, st: &mut State) {
             if let Some(to) = input_row(ui, "Changing", &changing, icon::SHUFFLE, selected, "A new one every 20-40 s, on a beat") {
                 put = Some((to, "G-Drop".to_string(), changing));
             }
-            for p in crate::gdrop::presets() {
-                let source = crate::gdrop::source(Some(p));
-                if let Some(to) = input_row(ui, p, &source, icon::WAVEFORM, selected, "") {
-                    put = Some((to, p.to_string(), source));
-                }
+            // The presets as picture tiles: a still each, live with the sound under the pointer (owner, 2026-12-06).
+            if let Some((to, name, source)) = gdrop_tiles(ui, st, selected) {
+                put = Some((to, name, source));
             }
         });
         crate::ui::section(ui, "inputs_stream", format!("{} Network stream", icon::GLOBE), true, |ui| {
@@ -107,6 +105,72 @@ fn live_inputs(ui: &mut egui::Ui, st: &mut State) {
 /// One input: a draggable name, then "on the selected layer" and "new layer" buttons. Returns where to put it
 /// (`Some(Some(layer))` / `Some(None)` = a new layer).
 #[cfg(not(target_arch = "wasm32"))]
+/// G-Drop presets as tiles. Double-click: the selected layer; drag: onto a layer or a clip cell; right-click: where.
+#[cfg(not(target_arch = "wasm32"))]
+fn gdrop_tiles(ui: &mut egui::Ui, st: &mut State, selected: Option<u64>) -> Option<(Option<u64>, String, SourceSpec)> {
+    let mut out = None;
+    let ctx = ui.ctx().clone();
+    let (tw, th) = (crate::gdrop::TILE.0 as f32 * 0.75, crate::gdrop::TILE.1 as f32 * 0.75);
+    let names: Vec<&'static str> = crate::gdrop::presets().collect();
+    let hovered_id = egui::Id::new("gdrop_tile_hovered");
+    let was: Option<usize> = ctx.data(|d| d.get_temp(hovered_id));
+    let live = st.gdrop_previews.live(&ctx, was, &st.audio);
+    let mut hovered = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for (i, name) in names.iter().enumerate() {
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(tw, th + 16.0), Sense::click_and_drag());
+            if !ui.is_rect_visible(rect) {
+                continue;
+            }
+            let pic = egui::Rect::from_min_size(rect.min, egui::vec2(tw, th));
+            let p = ui.painter();
+            p.rect_filled(pic, 3.0, crate::theme::PICTURE_BG);
+            let tex = if was == Some(i) { live.or_else(|| st.gdrop_previews.still(&ctx, i)) } else { st.gdrop_previews.still(&ctx, i) };
+            match tex {
+                Some(t) => {
+                    p.image(t, pic, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                }
+                None => {
+                    p.text(pic.center(), egui::Align2::CENTER_CENTER, "…", egui::FontId::proportional(18.0), crate::theme::ON_PICTURE_WEAK);
+                }
+            }
+            let stroke = if r.hovered() { egui::Stroke::new(1.5, crate::theme::accent()) } else { egui::Stroke::new(1.0, crate::theme::line()) };
+            p.rect_stroke(pic, 3.0, stroke, egui::StrokeKind::Inside);
+            let text = crate::ui::short_name(name, 18);
+            p.text(egui::pos2(rect.left() + 2.0, pic.bottom() + 2.0), egui::Align2::LEFT_TOP, text, egui::FontId::proportional(11.0), ui.visuals().text_color());
+            let source = crate::gdrop::source(Some(name));
+            r.dnd_set_drag_payload(super::SourceDrag { name: name.to_string(), source: source.clone() });
+            if r.hovered() {
+                hovered = Some(i);
+            }
+            if r.double_clicked() {
+                out = Some((selected, name.to_string(), source.clone()));
+            }
+            r.clone().on_hover_text(format!("{name}\nMoving with the sound Phosphor hears · double-click: the selected layer · drag onto a layer or clip cell · right-click: more"));
+            r.context_menu(|ui| {
+                if crate::ui::command_if(ui, selected.is_some(), label(icon::ARROW_RIGHT, "On the selected layer")).clicked() {
+                    out = Some((selected, name.to_string(), source.clone()));
+                    ui.close();
+                }
+                if crate::ui::command(ui, label(icon::PLUS, "On a new layer")).clicked() {
+                    out = Some((None, name.to_string(), source.clone()));
+                    ui.close();
+                }
+            });
+        }
+    });
+    ctx.data_mut(|d| match hovered {
+        Some(i) => {
+            d.insert_temp(hovered_id, i);
+        }
+        None => {
+            d.remove_temp::<usize>(hovered_id);
+        }
+    });
+    out
+}
+
 fn input_row(ui: &mut egui::Ui, name: &str, source: &SourceSpec, glyph: &str, selected: Option<u64>, about: &str) -> Option<Option<u64>> {
     let mut out = None;
     // Buttons on the right first, then the name fills what's left (cut short, full name on hover).

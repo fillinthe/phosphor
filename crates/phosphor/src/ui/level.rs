@@ -322,6 +322,15 @@ impl<'a> Level<'a> {
             let x = rect.left() + u * rect.width();
             p.line_segment([egui::pos2(x, rect.top() + 2.0), egui::pos2(x, rect.bottom() - 2.0)], Stroke::new(1.0, ui_vis.weak_text_color()));
         }
+        // Where the default is (double-click goes back to it): a small notch on the bar's edges, so a value moved away
+        // can be found again by eye (owner, 2026-12-06: "I don't know how to get back to it").
+        let dt = to_t(default);
+        if vertical.is_none() && dt > 0.01 && dt < 0.99 {
+            let x = rect.left() + dt * rect.width();
+            let c = ui_vis.strong_text_color().gamma_multiply(0.7);
+            p.add(egui::Shape::convex_polygon(vec![egui::pos2(x - 3.0, rect.top()), egui::pos2(x + 3.0, rect.top()), egui::pos2(x, rect.top() + 4.0)], c, Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(vec![egui::pos2(x - 3.0, rect.bottom()), egui::pos2(x, rect.bottom() - 4.0), egui::pos2(x + 3.0, rect.bottom())], c, Stroke::NONE));
+        }
         if let Some(m) = moving {
             let live = phosphor_engine::control::modulate(*value, min, max, Some(&m), &mod_inputs(ui));
             let lt = to_t(live);
@@ -407,7 +416,11 @@ impl<'a> Level<'a> {
         if super::link::link_drop(ui, &r, target.as_ref(), modulation.as_deref_mut()) {
             r.mark_changed();
         }
-        let how = if locked { "Locked (right-click to unlock)" } else { "Double-click to reset · Shift = snap · Alt-drag onto another slider or a dial to link them · right-click to type a value, lock and more" };
+        let how = if locked {
+            "Locked (right-click to unlock)".to_string()
+        } else {
+            format!("Double-click: back to the default ({}, the notch) · Shift = snap · Alt-drag onto another slider or a dial to link them · right-click to type a value, lock and more", format_value(default, min, max, shown_as))
+        };
         let hover = format!("{}\n{how}", tip.unwrap_or(&text));
         let r = r.on_hover_text(hover.trim_start());
 

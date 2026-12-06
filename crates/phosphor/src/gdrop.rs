@@ -101,6 +101,97 @@ fn start(preset: &str, size: (usize, usize)) -> Runner {
     Runner { preset: preset.to_string(), size, sound, frames }
 }
 
+/// Preview tiles (Inputs › G-Drop visualizers): this size.
+pub const TILE: (usize, usize) = (192, 108);
+
+/// A still of every preset (drawn once on a thread from a made-up beat) and one live preview: the tile under the
+/// pointer, moving with the sound Phosphor hears. Owner, 2026-12-06: "there has to be a better way to preview these
+/// than just winging it from a list".
+#[derive(Default)]
+pub struct Previews {
+    stills: Option<mpsc::Receiver<(usize, Vec<u8>)>>,
+    textures: HashMap<usize, eframe::egui::TextureHandle>,
+    live: Option<(usize, Runner, Option<eframe::egui::TextureHandle>)>,
+}
+
+impl Previews {
+    /// The still of preset `i` (None until it's drawn); starts drawing them all the first time.
+    pub fn still(&mut self, ctx: &eframe::egui::Context, i: usize) -> Option<eframe::egui::TextureId> {
+        if self.stills.is_none() {
+            self.stills = Some(draw_stills(ctx.clone()));
+        }
+        if let Some(rx) = &self.stills {
+            for (k, rgba) in rx.try_iter() {
+                let img = eframe::egui::ColorImage::from_rgba_unmultiplied([TILE.0, TILE.1], &rgba);
+                self.textures.insert(k, ctx.load_texture(format!("gdrop_still_{k}"), img, eframe::egui::TextureOptions::LINEAR));
+            }
+        }
+        self.textures.get(&i).map(|t| t.id())
+    }
+
+    /// Preset `hovered` playing live with `audio` (call once a frame; None stops it).
+    pub fn live(&mut self, ctx: &eframe::egui::Context, hovered: Option<usize>, audio: &crate::audio::AudioInput) -> Option<eframe::egui::TextureId> {
+        let Some(i) = hovered else {
+            self.live = None;
+            return None;
+        };
+        if self.live.as_ref().is_none_or(|(k, _, _)| *k != i) {
+            let name = gamp_vis::PRESETS.get(i)?.name;
+            self.live = Some((i, start(name, TILE), None));
+        }
+        let (_, runner, tex) = self.live.as_mut()?;
+        let (pcm, rate) = audio.recent(BLOCK);
+        let mono: Vec<f32> = pcm.chunks(2).map(|s| (s[0] + s.get(1).copied().unwrap_or(s[0])) * 0.5).collect();
+        let _ = runner.sound.try_send((mono, rate));
+        if let Some(rgba) = runner.frames.try_iter().last() {
+            let img = eframe::egui::ColorImage::from_rgba_unmultiplied([TILE.0, TILE.1], &rgba);
+            match tex {
+                Some(t) => t.set(img, eframe::egui::TextureOptions::LINEAR),
+                None => *tex = Some(ctx.load_texture("gdrop_live", img, eframe::egui::TextureOptions::LINEAR)),
+            }
+        }
+        ctx.request_repaint();
+        tex.as_ref().map(|t| t.id())
+    }
+}
+
+/// Every preset drawn for two seconds of a made-up beat (a kick twice a second over a few tones); the last frame of
+/// each comes back, one preset at a time.
+fn draw_stills(ctx: eframe::egui::Context) -> mpsc::Receiver<(usize, Vec<u8>)> {
+    let (tx, rx) = mpsc::channel();
+    let _ = std::thread::Builder::new().name("gdrop-stills".into()).spawn(move || {
+        let rate = 48_000u32;
+        let fft = rustfft::FftPlanner::<f32>::new().plan_fft_forward(BLOCK);
+        let window: Vec<f32> = (0..BLOCK).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / BLOCK as f32).cos()).collect();
+        for (i, _) in gamp_vis::PRESETS.iter().enumerate() {
+            let mut g = gamp_vis::GDrop::new(TILE.0, TILE.1);
+            g.auto = false;
+            g.select(i, true);
+            let mut last = Vec::new();
+            for f in 0..120 {
+                let t0 = f as f32 / 60.0;
+                let wave: Vec<f32> = (0..BLOCK)
+                    .map(|k| {
+                        let t = t0 + k as f32 / rate as f32;
+                        let since = t % 0.5;
+                        let kick = (std::f32::consts::TAU * 55.0 * t).sin() * (-since * 12.0).exp();
+                        kick * 0.8 + (std::f32::consts::TAU * 440.0 * t).sin() * 0.15 + (std::f32::consts::TAU * 1760.0 * t).sin() * 0.08
+                    })
+                    .collect();
+                let mut buf: Vec<rustfft::num_complex::Complex32> = wave.iter().zip(&window).map(|(w, h)| rustfft::num_complex::Complex32::new(w * h, 0.0)).collect();
+                fft.process(&mut buf);
+                let spectrum: Vec<f32> = buf[..BLOCK / 2].iter().map(|c| c.norm() * 2.0 / BLOCK as f32).collect();
+                last = to_rgba(g.render(&wave, &spectrum, rate, 1.0 / 60.0));
+            }
+            if tx.send((i, last)).is_err() {
+                return;
+            }
+            ctx.request_repaint();
+        }
+    });
+    rx
+}
+
 /// G-Drop's 0xAARRGGBB pixels as RGBA bytes.
 fn to_rgba(px: &[u32]) -> Vec<u8> {
     px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 0xFF]).collect()
@@ -132,5 +223,20 @@ mod tests {
             }
         }
         assert!(lit > 0, "nothing drawn");
+    }
+
+    /// Every preset's still comes back, the size of a tile, and most have something on them.
+    #[test]
+    fn every_preset_gets_a_still() {
+        let rx = draw_stills(eframe::egui::Context::default());
+        let mut lit = 0;
+        for _ in 0..gamp_vis::PRESETS.len() {
+            let (_, rgba) = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("a still");
+            assert_eq!(rgba.len(), TILE.0 * TILE.1 * 4);
+            if rgba.chunks(4).filter(|p| p[0].max(p[1]).max(p[2]) > 24).count() > TILE.0 * TILE.1 / 50 {
+                lit += 1;
+            }
+        }
+        assert!(lit * 2 > gamp_vis::PRESETS.len(), "only {lit} stills show anything");
     }
 }

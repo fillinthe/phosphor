@@ -384,6 +384,8 @@ impl PhosphorApp {
                 milkdrop: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 gdrop: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                gdrop_previews: Default::default(),
                 models: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 data: Default::default(),

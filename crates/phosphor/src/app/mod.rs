@@ -298,6 +298,9 @@ pub struct State {
     pub milkdrop: crate::milkdrop::Visualizers,
     #[cfg(not(target_arch = "wasm32"))]
     pub gdrop: crate::gdrop::GDrops,
+    /// The G-Drop tiles' stills and live preview (Inputs).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub gdrop_previews: crate::gdrop::Previews,
     /// 3D models shown as points (Designer).
     pub models: crate::models::Models,
     /// Data boxes (readings, web, timers, tables) and events (the desktop app: they read files, threads and the web).
