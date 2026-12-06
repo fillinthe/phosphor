@@ -194,6 +194,9 @@ fn tile_acts(i: usize, skip: bool, click_plays: bool) -> (MediaAct, Option<Media
 }
 
 pub(crate) enum MediaAct {
+    /// The pointer is on this tile: with Auto-match on, its beat scan starts now, so a click plays it already
+    /// stretched to the beat (it started at its own speed and slowed when the scan came: owner, 2026-12-06).
+    Warm(usize),
     Assign(usize),
     /// Picked (framed), not played: a click with "A click in Media plays" off.
     Pick(usize),
@@ -517,7 +520,14 @@ pub(crate) fn apply_acts(st: &mut State, acts: Vec<MediaAct>, now: f64) {
             st.notice = Some("That file is skipped: right-click it › Play it again to use it".into());
             continue;
         }
+        if let MediaAct::Warm(i) = act {
+            if let Some(path) = st.comp.media_bin.get(i).map(|m| m.path.clone()) {
+                st.warm_beat(&path);
+            }
+            continue;
+        }
         match act {
+            MediaAct::Warm(_) => {}
             MediaAct::Assign(i) => {
                 let Some(item) = st.comp.media_bin.get(i).cloned() else { continue };
                 let target = match plays_on_layer(st) {
@@ -767,6 +777,9 @@ pub(crate) fn media_tile(
     } else if picked {
         Stroke::new(2.0, ui.visuals().strong_text_color())
     } else if resp.hovered() {
+        if !item.skip && crate::media::is_movie(&item.name) {
+            acts.push(MediaAct::Warm(i));
+        }
         Stroke::new(1.5, crate::theme::faint())
     } else {
         Stroke::new(1.0, crate::theme::line())

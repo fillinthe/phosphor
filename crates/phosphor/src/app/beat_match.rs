@@ -12,6 +12,7 @@ impl State {
         let path = match target {
             MatchTarget::Layer(id) => self.comp.layers.iter().find(|l| l.id == id).and_then(|l| movie_path(&l.source)),
             MatchTarget::Clip(id, slot) => self.comp.layers.iter().find(|l| l.id == id).and_then(|l| l.clips.get(slot)).and_then(|c| movie_path(&c.source)),
+            MatchTarget::Ahead => None,
         };
         let Some(path) = path else {
             self.notice = Some("Match the beat works on movies.".into());
@@ -24,6 +25,13 @@ impl State {
         }
         if !self.rhythm.is_pending(&path) {
             self.rhythm.request(&path, target);
+        }
+    }
+
+    /// With Auto-match on, scans movie `path` ahead of being played (once; kept for when it is).
+    pub fn warm_beat(&mut self, path: &str) {
+        if self.comp.launch.auto_beat_match && !self.rhythm.results.contains_key(path) && !self.rhythm.is_pending(path) {
+            self.rhythm.request(path, MatchTarget::Ahead);
         }
     }
 
@@ -68,6 +76,9 @@ impl State {
     /// Call every frame: finished scans set their clip or layer.
     pub(crate) fn poll_rhythm(&mut self) {
         for (path, target, r) in self.rhythm.poll() {
+            if target == MatchTarget::Ahead {
+                continue;
+            }
             match r {
                 Ok(r) => self.apply_rhythm(&path, target, &r),
                 Err(e) => self.notice = Some(crate::ui::notice::failure(format!("Match the beat: {e}"))),
@@ -87,6 +98,7 @@ impl State {
         let done = match target {
             MatchTarget::Layer(id) => self.comp.match_layer_beat(id, path, set),
             MatchTarget::Clip(id, slot) => self.comp.match_clip_beat(id, slot, path, set),
+            MatchTarget::Ahead => return,
         };
         if !done {
             self.notice = Some("Match the beat: that movie isn't on its layer any more, so it was left as it was".into());

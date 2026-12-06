@@ -34,6 +34,8 @@ impl Rhythm {
 pub enum MatchTarget {
     Layer(u64),
     Clip(u64, usize),
+    /// Scanned ahead (a tile under the pointer): the result is only kept, for when it's played.
+    Ahead,
 }
 
 /// Scans in the background, one movie at a time; results are kept per path.
