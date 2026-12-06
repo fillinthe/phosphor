@@ -15,7 +15,6 @@ impl PhosphorApp {
     pub(crate) fn status_line(&mut self, ui: &mut egui::Ui) {
         let now = ui.ctx().input(|i| i.time);
         let mut open_outputs = false;
-        let mut unmute = false;
         let mut web_toggle = false;
         let mut open_tab = None;
         let mut lift_blackout = false;
@@ -54,23 +53,16 @@ impl PhosphorApp {
                 {
                     lift_blackout = true;
                 }
-                // Main sound, always here and small: its level, and its switch (off = all sound off). It used to show
-                // only while muted, as words, and went away when clicked (owner, 2026-12-05).
-                let mut on = !st.comp.sound_muted;
-                crate::ui::Level::percent(&mut st.comp.volume, icon::SPEAKER_HIGH)
-                    .max(2.0)
-                    .default(1.0)
-                    .width(84.0)
-                    .target(phosphor_engine::ControlTarget::App(phosphor_engine::AppControl::MasterVolume))
-                    .switch(&mut on, Some(phosphor_engine::ControlTarget::App(phosphor_engine::AppControl::MuteSound)))
-                    .tip("Main sound (movie sound, all layers): drag for the level, the switch turns all sound off")
-                    .show(ui);
-                if on == st.comp.sound_muted {
-                    if on {
-                        unmute = true;
-                    } else {
-                        st.comp.sound_muted = true;
-                    }
+                // Main sound, always here: on or off and how loud, read-only (owner, 2026-12-05: "I just need to know
+                // that audio is on and what percent"); a click opens the Audio settings.
+                let (glyph, words, colour) = if st.comp.sound_muted {
+                    (icon::SPEAKER_SLASH, "Sound off".to_string(), theme::WARN)
+                } else {
+                    (icon::SPEAKER_HIGH, format!("{:.0}%", st.comp.volume * 100.0), crate::theme::weak())
+                };
+                let r = ui.add(egui::Label::new(small(format!("{glyph} {words}"), colour)).sense(egui::Sense::click()));
+                if r.on_hover_text("Main sound (movie sound, all layers): click for the Audio settings").clicked() {
+                    open_tab = Some(crate::panels::Tab::Audio);
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if st.net.running() {
@@ -194,9 +186,6 @@ impl PhosphorApp {
         if web_toggle {
             let on = self.state.comp.web_control_off;
             self.state.set_web_control(on);
-        }
-        if unmute {
-            self.state.comp.sound_muted = false;
         }
         if open_outputs {
             self.switch_workspace(1);

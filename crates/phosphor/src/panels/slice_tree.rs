@@ -82,6 +82,27 @@ fn drop_rows(ui: &egui::Ui, r: &egui::Response) -> Option<Vec<u64>> {
     crate::ui::drop_payload::<RowDrag>(r).map(|p| p.0.clone())
 }
 
+fn into_key() -> egui::Id {
+    egui::Id::new("studio_add_into_group")
+}
+
+/// The group (or layout) new slices and masks go into: the one whose row or layout button was clicked last, until a
+/// slice or mask row is clicked.
+pub(crate) fn into(ctx: &egui::Context) -> Option<u64> {
+    ctx.data(|d| d.get_temp::<u64>(into_key()))
+}
+
+pub(crate) fn set_into(ctx: &egui::Context, group: Option<u64>) {
+    ctx.data_mut(|d| match group {
+        Some(g) => {
+            d.insert_temp(into_key(), g);
+        }
+        None => {
+            d.remove_temp::<u64>(into_key());
+        }
+    });
+}
+
 /// The output's layouts as buttons: click one to fade to it (auto-fade time), right-click to map it to a pad / key
 /// / OSC, rename, copy or delete it.
 fn layouts_bar(ui: &mut egui::Ui, mapping: &mut Mapping, acts: &mut Vec<SliceAct>) {
@@ -94,6 +115,7 @@ fn layouts_bar(ui: &mut egui::Ui, mapping: &mut Mapping, acts: &mut Vec<SliceAct
             crate::ui::mapped_badge(ui, &r, &target);
             if r.clicked() {
                 acts.push(SliceAct::SwitchLayout(*id));
+                set_into(ui.ctx(), Some(*id));
             }
             // Rows dragged from the list and let go on a layout's button move into that layout.
             if let Some(rows) = drop_rows(ui, &r) {
@@ -165,6 +187,11 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
             crate::ui::mapped_badge(ui, &r, &target);
             if r.clicked() {
                 super::mapping_points::select_slices(ui.ctx(), selected, members.clone());
+                // New slices and masks (added or drawn) go into the group clicked last (owner, 2026-12-05).
+                set_into(ui.ctx(), Some(gid));
+            }
+            if into(ui.ctx()) == Some(gid) {
+                ui.painter().rect_stroke(r.rect, 4.0, Stroke::new(1.5, accent()), StrokeKind::Outside);
             }
             if let Some(rows) = drop_rows(ui, &r) {
                 edits.push(Edit::SlicesTo(rows, Some(gid)));
@@ -314,6 +341,7 @@ fn row_clicks(ui: &egui::Ui, r: &egui::Response, id: u64, name: &str, picked: &[
     } else if r.clicked() {
         let shift = ui.input(|i| i.modifiers.shift);
         super::mapping_points::click_slice(ui.ctx(), selected, id, shift);
+        set_into(ui.ctx(), None);
     }
     if r.drag_started() {
         r.dnd_set_drag_payload(RowDrag(if picked.contains(&id) { picked.to_vec() } else { vec![id] }));

@@ -95,6 +95,20 @@ fn source_act(st: &mut State, act: SourceAct, acts: &mut Vec<MediaAct>, ctx: &eg
         SourceAct::NewCollection => acts.push(MediaAct::NewCollection(String::new(), None)),
         SourceAct::Unwatch(f) => acts.push(MediaAct::Unwatch(f)),
         SourceAct::DeleteCollection(c) => acts.push(MediaAct::DeleteCollection(c)),
+        SourceAct::MoveFollow(from, to) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let f = &mut st.media_view.following;
+                let at = |d: &str| f.accounts.iter().position(|a| a.dir().is_some_and(|p| p.to_string_lossy() == d));
+                if let (Some(i), Some(j)) = (at(&from), at(&to)) {
+                    let a = f.accounts.remove(i);
+                    f.accounts.insert(j, a);
+                    f.save();
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = (from, to);
+        }
         SourceAct::Unfollow(dir) => {
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -290,6 +304,7 @@ fn browse(ui: &mut egui::Ui, st: &mut State, acts: &mut Vec<MediaAct>) {
                     acts.push(MediaAct::Keep(all));
                 }
                 Some(src::FollowAct::PickLibrary) => st.dialogs.pick_folder(crate::dialogs::Purpose::LibraryFolder),
+                Some(src::FollowAct::Problem(text)) => st.notice = Some(crate::ui::notice::problem(text)),
                 Some(act) => follow_fetch(st, act, &base, ui.ctx()),
                 None => {}
             }
@@ -507,7 +522,7 @@ fn follow_fetch(st: &mut State, act: src::FollowAct, account_dir: &str, ctx: &eg
             Some(a) => fl::refresh(&fl::Following { accounts: vec![a], ..view.following.clone() }, Some(ctx.clone())),
             None => fl::refresh(&view.following, Some(ctx.clone())),
         },
-        src::FollowAct::KeepAll | src::FollowAct::PickLibrary => return,
+        src::FollowAct::KeepAll | src::FollowAct::PickLibrary | src::FollowAct::Problem(_) => return,
         src::FollowAct::More => {
             let Some(a) = view.following.accounts.iter().find(|a| a.dir().is_some_and(|d| d.to_string_lossy() == account_dir)).cloned() else { return };
             fl::more(&view.following, &a, Some(ctx.clone()))

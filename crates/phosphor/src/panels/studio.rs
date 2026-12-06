@@ -119,9 +119,9 @@ pub(crate) fn studio(ui: &mut egui::Ui, st: &mut State) {
     let left_w = crate::ui::dragged_width(ui, left_id, full.left() + left_now.min(left_max) + 4.0, full.y_range(), 380.0, egui::Rangef::new(260.0, left_max), false);
     let left = egui::Rect::from_min_size(full.min, egui::vec2(left_w, full.height()));
     let list_id = egui::Id::new("studio_list_h");
-    let list_now = stored(list_id, full.height() * 0.45);
+    let list_now = stored(list_id, full.height() * 0.6);
     let list_max = (full.height() - 160.0).max(140.0);
-    let list_h = crate::ui::dragged_height(ui, list_id, full.top() + list_now.min(list_max) + 4.0, left.x_range(), full.height() * 0.45, egui::Rangef::new(120.0, list_max));
+    let list_h = crate::ui::dragged_height(ui, list_id, full.top() + list_now.min(list_max) + 4.0, left.x_range(), full.height() * 0.6, egui::Rangef::new(120.0, list_max));
     let list = egui::Rect::from_min_size(left.min, egui::vec2(left_w, list_h));
     let props = egui::Rect::from_min_max(egui::pos2(left.left(), list.bottom() + 8.0), left.max);
     let center = egui::Rect::from_min_max(egui::pos2(left.right() + 8.0, full.top()), full.max);
@@ -221,22 +221,32 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
         st.switch_layout(id, ui.input(|i| i.time));
         return;
     }
-    apply_action(st, action);
+    apply_action(ui.ctx(), st, action);
 }
 
 /// Adds, duplicates and deletes slices and masks (tree and canvas menus).
-fn apply_action(st: &mut State, action: Option<TreeAction>) {
+fn apply_action(ctx: &egui::Context, st: &mut State, action: Option<TreeAction>) {
     let canvas = (st.comp.width, st.comp.height);
     // Anything new goes into the layout showing now.
     let added = match &action {
         Some(TreeAction::AddSlice(o) | TreeAction::AddSliceAt(o, _) | TreeAction::AddMask(o, _, _) | TreeAction::DrawnMask(o, _) | TreeAction::TracedMask(o, _) | TreeAction::ShapedSlice(o, _) | TreeAction::DrawnLine(o, _)) => Some(*o),
         _ => None,
     };
+    // Where it goes: the group or layout clicked last; else the group of the slice or mask picked now; else the
+    // layout showing.
+    let before = st.selected_surface;
+    let into = added.and_then(|oid| st.comp.outputs.iter().find(|o| o.id == oid)).and_then(|o| {
+        let exists = |g: u64| o.mapping.groups.iter().any(|x| x.id == g);
+        super::slice_tree::into(ctx)
+            .filter(|g| exists(*g))
+            .or_else(|| before.and_then(|id| o.mapping.surfaces.iter().find(|s| s.id == id).map(|s| s.group).or_else(|| o.mapping.masks.iter().find(|m| m.id == id).map(|m| m.group))).flatten())
+            .or_else(|| o.mapping.current_layout())
+    });
     apply(st, action, canvas);
     if let (Some(oid), Some(id)) = (added, st.selected_surface)
         && let Some(o) = st.comp.output_mut(oid)
     {
-        let layout = o.mapping.current_layout();
+        let layout = into;
         if let Some(s) = o.mapping.surfaces.iter_mut().find(|s| s.id == id && s.group.is_none()) {
             s.group = layout;
         } else if let Some(m) = o.mapping.masks.iter_mut().find(|m| m.id == id && m.group.is_none()) {
@@ -517,7 +527,7 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
             vs.drawing = false;
         }
         if vs.drawing || vs.drawing_line {
-            hu.label(RichText::new(if vs.drawing { "Drawing a mask: click points, Enter to close" } else { "Drawing a line: drag" }).color(MASK_COLOR).small());
+            hu.label(RichText::new(if vs.drawing { "Drawing a mask: click points · Shift = straight · Delete = undo a point · Enter or the first point closes · Esc cancels" } else { "Drawing a line: drag" }).color(MASK_COLOR).small());
         }
     }
     if let Some(h) = in_head {
@@ -591,14 +601,29 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
             let to_out = |p: egui::Pos2| [(p.x - frame.left()) / frame.width(), (p.y - frame.top()) / frame.height()];
             let to_scr = |q: [f32; 2]| egui::pos2(frame.left() + q[0] * frame.width(), frame.top() + q[1] * frame.height());
             let mut close = false;
+            // Shift: the next point straight across, up or at 45° from the last one (Illustrator's way).
+            let shift = ui.input(|i| i.modifiers.shift);
+            let aim = |pen: &[[f32; 2]], p: egui::Pos2| match (shift, pen.last()) {
+                (true, Some(last)) => straight_from(to_scr(*last), p),
+                _ => p,
+            };
             if bg.clicked_by(egui::PointerButton::Primary)
                 && let Some(p) = bg.interact_pointer_pos()
             {
                 if pen.len() >= 3 && to_scr(pen[0]).distance(p) < 10.0 {
                     close = true;
                 } else {
-                    pen.push(to_out(p));
+                    let q = to_out(aim(&pen, p));
+                    pen.push(q);
                 }
+            }
+            // Delete / Backspace / Cmd+Z: take back the last point (owner, 2026-12-05).
+            let undo_point = !pen.is_empty()
+                && ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) | i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace) | i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)
+                });
+            if undo_point {
+                pen.pop();
             }
             let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
             if (bg.double_clicked() || enter) && pen.len() >= 3 {
@@ -610,7 +635,7 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
             if !pen.is_empty() {
                 let mut pts: Vec<egui::Pos2> = pen.iter().map(|q| to_scr(*q)).collect();
                 if let Some(h) = bg.hover_pos() {
-                    pts.push(h);
+                    pts.push(aim(&pen, h));
                 }
                 p.add(egui::Shape::line(pts, Stroke::new(2.0, MASK_COLOR)));
                 for (i, q) in pen.iter().enumerate() {
@@ -698,7 +723,7 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         input_view(ui, area, o, *selected_surface, program, layer_textures, canvas);
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, vs));
-    apply_action(st, action);
+    apply_action(ui.ctx(), st, action);
 }
 
 /// Align: line the selected slices and masks up (one alone: with the output), or space three or more evenly.
@@ -1144,21 +1169,21 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
                 shape_act = super::shape_tools::shape_section(ui, &mut o.mapping, mid, size, true);
             });
         } else {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(icon::PROJECTOR_SCREEN).color(accent()));
-                help(ui, &format!("{} slices, {} masks. Select one on the left or click it on the canvas.", o.mapping.surfaces.len(), o.mapping.masks.len()));
+            // Nothing picked: a line saying so, and the output's own settings folded away (they took the room the
+            // list needs; owner, 2026-12-05).
+            hint(ui, &format!("Pick a slice or mask in the list or on the canvas · {} slices, {} masks", o.mapping.surfaces.len(), o.mapping.masks.len()));
+            crate::ui::section(ui, "studio_sec_output", format!("{} Output settings", icon::PROJECTOR_SCREEN), false, |ui| {
                 crate::ui::text_field(ui, &mut o.name, "", Some(f32::INFINITY));
+                super::program_picker(ui, o, &comps);
+                crate::ui::field(ui, "Size", |ui| {
+                    guarded!(ui, o.width, egui::DragValue::new(&mut o.width).range(0..=8192).suffix(" w"));
+                    guarded!(ui, o.height, egui::DragValue::new(&mut o.height).range(0..=8192).suffix(" h"));
+                    hint(ui, "0 = canvas size");
+                });
+                color_grade_editor(ui, o.id, &mut o.color);
+                #[cfg(not(target_arch = "wasm32"))]
+                super::projector::projector_settings(ui, o, projectors);
             });
-            super::mapping::mapping_switch(ui, &mut o.mapping.enabled);
-            super::program_picker(ui, o, &comps);
-            crate::ui::field(ui, "Size", |ui| {
-                guarded!(ui, o.width, egui::DragValue::new(&mut o.width).range(0..=8192).suffix(" w"));
-                guarded!(ui, o.height, egui::DragValue::new(&mut o.height).range(0..=8192).suffix(" h"));
-                hint(ui, "0 = canvas size");
-            });
-            color_grade_editor(ui, o.id, &mut o.color);
-            #[cfg(not(target_arch = "wasm32"))]
-            super::projector::projector_settings(ui, o, projectors);
         }
     });
     if let Some((ids, first, how)) = combine {
@@ -1193,5 +1218,30 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
     }
     if let Some((sid, a)) = fx_action {
         super::effects::apply_fx_action(st, sid, a);
+    }
+}
+
+/// `p` moved onto the nearest straight line from `from`: across, up and down, or at 45°.
+fn straight_from(from: egui::Pos2, p: egui::Pos2) -> egui::Pos2 {
+    let d = p - from;
+    let angle = d.y.atan2(d.x);
+    let step = std::f32::consts::FRAC_PI_4;
+    let snapped = (angle / step).round() * step;
+    let dir = egui::vec2(snapped.cos(), snapped.sin());
+    from + dir * d.dot(dir).max(0.0)
+}
+
+#[cfg(test)]
+mod drawing_tests {
+    use eframe::egui;
+    #[test]
+    fn shift_keeps_the_next_point_straight() {
+        let from = egui::pos2(0.0, 0.0);
+        let p = super::straight_from(from, egui::pos2(100.0, 7.0));
+        assert!(p.y.abs() < 1e-3 && (p.x - 100.0).abs() < 1.0, "across: {p:?}");
+        let p = super::straight_from(from, egui::pos2(48.0, 52.0));
+        assert!((p.x - p.y).abs() < 1e-3, "45°: {p:?}");
+        let p = super::straight_from(from, egui::pos2(-3.0, -80.0));
+        assert!(p.x.abs() < 1e-3 && p.y < -79.0, "up: {p:?}");
     }
 }

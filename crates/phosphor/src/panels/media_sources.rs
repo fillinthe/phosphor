@@ -315,7 +315,13 @@ pub(crate) enum SourceAct {
     Unwatch(String),
     Unfollow(String),
     DeleteCollection(String),
+    /// A followed account dragged onto another's row: it goes to that place (folder paths).
+    MoveFollow(String, String),
 }
+
+/// What a followed account's row carries while it's dragged (its folder).
+#[derive(Clone)]
+struct FollowRowDrag(String);
 
 /// The source list down the left of the panel.
 pub(crate) fn source_list(ui: &mut egui::Ui, st: &State, entries: &[Entry]) -> Option<SourceAct> {
@@ -329,6 +335,33 @@ pub(crate) fn source_list(ui: &mut egui::Ui, st: &State, entries: &[Entry]) -> O
             // or shut between runs). A folded part still shows the row that's picked, so you can see where you are.
             let mut row = |ui: &mut egui::Ui, e: &Entry| {
                 let r = crate::ui::list_row(ui, e.picked(&st.media_view), &e.label, &e.right, e.badge);
+                // Followed accounts: drag one up or down the list to put it in order (owner, 2026-12-05).
+                let followed = match &e.pick {
+                    Pick::Source(MediaSource::Folder(root), Some(dir)) if Some(root) == following_root().as_ref() => Some(dir.clone()),
+                    _ => None,
+                };
+                let r = if let Some(dir) = &followed {
+                    let r = r.interact(Sense::click_and_drag());
+                    if r.drag_started() {
+                        r.dnd_set_drag_payload(FollowRowDrag(dir.clone()));
+                    }
+                    if r.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
+                    if let Some(from) = r.dnd_hover_payload::<FollowRowDrag>().filter(|f| f.0 != *dir) {
+                        // Where it lands: a line above or below this row.
+                        let below = ui.ctx().pointer_hover_pos().is_some_and(|p| p.y > r.rect.center().y);
+                        let y = if below { r.rect.bottom() } else { r.rect.top() };
+                        ui.painter().hline(r.rect.x_range(), y, egui::Stroke::new(2.0, crate::theme::accent()));
+                        let _ = from;
+                    }
+                    if let Some(from) = crate::ui::drop_payload::<FollowRowDrag>(&r).filter(|f| f.0 != *dir) {
+                        act = Some(SourceAct::MoveFollow(from.0.clone(), dir.clone()));
+                    }
+                    r.on_hover_text("Drag up or down to reorder")
+                } else {
+                    r
+                };
                 if r.clicked() {
                     act = Some(entry_act(&e.pick));
                 }
@@ -589,7 +622,7 @@ pub(crate) fn browser_pick(ui: &mut egui::Ui, view: &mut MediaView) {
 }
 
 /// What a followed account's buttons asked for.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum FollowAct {
     /// New posts of this account (the one being looked at; every account if none is).
     Refresh,
@@ -599,6 +632,8 @@ pub(crate) enum FollowAct {
     KeepAll,
     /// Pick the library folder.
     PickLibrary,
+    /// Loading stopped on something the user has to fix (sign-in, Full Disk Access): say it out loud, once.
+    Problem(String),
 }
 
 /// "Load more" (the next older clips): under a followed account's tiles. Grayed out while a fetch runs.
@@ -677,6 +712,16 @@ pub(crate) fn account_header(ui: &mut egui::Ui, view: &mut MediaView, account_di
         });
         if let Some(l) = line {
             let blocked = l == crate::online::following::NEEDS_DISK_ACCESS;
+            // Grey words alone were missed (owner, 2026-12-05: likes stopped at 33, "no warning"): a notice too, once
+            // per message.
+            let stopped = blocked || l.contains("wants you signed in") || l.contains(" said no");
+            let key = egui::Id::new(("follow_warned", &account_dir));
+            if stopped && ui.ctx().data(|d| d.get_temp::<String>(key)).as_deref() != Some(l.as_str()) {
+                ui.ctx().data_mut(|d| d.insert_temp(key, l.clone()));
+                if refresh.is_none() {
+                    refresh = Some(FollowAct::Problem(format!("Couldn't load more of {}: {l}", label.clone().unwrap_or_default())));
+                }
+            }
             hint(ui, l);
             // The page where macOS lets Phosphor read other apps' data (the browser's sign-in).
             if blocked && cfg!(target_os = "macos") && crate::ui::small_command(ui, crate::ui::label(icon::SHIELD_CHECK, "Full Disk Access…")).on_hover_text("Opens System Settings: turn Phosphor on in the list, then quit and reopen Phosphor").clicked() {
