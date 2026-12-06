@@ -267,3 +267,23 @@ pub(crate) fn dragged_width(ui: &mut egui::Ui, id: egui::Id, x: f32, y: egui::Ra
     ui.painter().vline(x, y, stroke);
     w
 }
+
+/// `dragged_width` across: a row's height the user can drag (a divider at `y` over `x`, lit under the pointer), kept
+/// per `id` and held to `range`. Returns the height to draw the upper part at.
+pub(crate) fn dragged_height(ui: &mut egui::Ui, id: egui::Id, y: f32, x: egui::Rangef, default: f32, range: egui::Rangef) -> f32 {
+    let mut h: f32 = ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id, default));
+    let grab = egui::Rect::from_x_y_ranges(x, egui::Rangef::new(y - 4.0, y + 4.0));
+    let r = ui.interact(grab, id.with("divider"), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    if r.dragged() {
+        h += r.drag_delta().y;
+    }
+    if r.double_clicked() {
+        h = default;
+    }
+    h = h.clamp(range.min, range.max.max(range.min));
+    ui.ctx().data_mut(|d| d.insert_persisted(id, h));
+    let lit = r.hovered() || r.dragged();
+    let stroke = if lit { egui::Stroke::new(2.0, crate::theme::accent()) } else { egui::Stroke::new(1.0, crate::theme::line()) };
+    ui.painter().hline(x, y, stroke);
+    h
+}

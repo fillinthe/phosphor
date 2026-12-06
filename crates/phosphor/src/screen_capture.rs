@@ -19,7 +19,7 @@ pub struct Target {
 /// What `targets` last found, an error if listing failed (no permission), a look running, and when it finished.
 static TARGETS: Mutex<(Vec<Target>, Option<String>, bool, Option<std::time::Instant>)> = Mutex::new((Vec::new(), None, false, None));
 
-pub const NO_PERMISSION: &str = "Screens and windows need permission: press Allow, or System Settings › Privacy & Security › Screen & System Audio Recording › turn on Phosphor, then reopen it";
+pub const NO_PERMISSION: &str = "Screens and windows need permission: press Allow, or System Settings › Privacy & Security › Screen & System Audio Recording › turn on Phosphor, then reopen it. Already on? A new copy of Phosphor needs it again: remove Phosphor from that list (the − button), add it back, reopen";
 
 /// The displays and windows found last time (empty until the first look finishes), and an error; starts a fresh
 /// look in the background (one at a time).

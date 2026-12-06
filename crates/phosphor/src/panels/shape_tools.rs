@@ -14,7 +14,6 @@ pub(crate) enum ShapeAct {
 /// The Shape box for slice or mask `id` (`size` = the output in pixels; `is_mask` says which).
 pub(crate) fn shape_section(ui: &mut egui::Ui, mapping: &mut Mapping, id: u64, size: (u32, u32), is_mask: bool) -> Option<ShapeAct> {
     let mut act = None;
-    crate::ui::heading(ui, format!("{} Shape", icon::BOUNDING_BOX));
     let (w, h) = (size.0.max(1) as f32, size.1.max(1) as f32);
     let aspect = w / h;
     let Some(b) = mapping.shape_box(id, aspect) else { return None };
