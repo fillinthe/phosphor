@@ -424,6 +424,27 @@ impl PhosphorApp {
                         });
                     }
                 }
+                Purpose::ImportMasksSvg(id) if paths.first().is_some_and(|p| crate::media::is_picture(&p.to_string_lossy()) && !p.to_string_lossy().to_ascii_lowercase().ends_with(".svg")) => {
+                    // A picture: its outlines traced into masks (owner, 2026-12-05: "make a vector or import an image").
+                    if let Some(p) = paths.first() {
+                        match traced_masks(&p.to_string_lossy()) {
+                            Ok(shapes) if !shapes.is_empty() => {
+                                let ids: Vec<u64> = shapes.iter().map(|_| st.comp.new_id()).collect();
+                                if let Some(o) = st.comp.outputs.iter_mut().find(|o| o.id == id) {
+                                    o.mapping.enabled = true;
+                                    for (k, (shape, mid)) in shapes.iter().zip(ids).enumerate() {
+                                        let m = o.mapping.add_mask(mid);
+                                        m.points.clone_from(shape);
+                                        m.name = format!("{} {}", name_of(p), k + 1);
+                                    }
+                                }
+                                st.notice = Some(format!("{} masks traced from {}", shapes.len(), name_of(p)));
+                            }
+                            Ok(_) => st.notice = Some(crate::ui::notice::problem(format!("No shapes found in {}: it needs solid parts on a see-through or dark background", name_of(p)))),
+                            Err(e) => st.notice = Some(crate::ui::notice::failure(format!("Couldn't read that picture: {e}"))),
+                        }
+                    }
+                }
                 Purpose::ImportMasksSvg(id) => {
                     if let Some(p) = paths.first() {
                         match std::fs::read(p).map_err(|e| e.to_string()).and_then(|bytes| crate::mapping_svg::import_file(&bytes)) {
@@ -764,5 +785,34 @@ mod tests {
         assert!(out.iter().all(|(_, p)| p.as_deref().is_some_and(|p| p.starts_with(dir.to_str().unwrap()))));
         assert_eq!(media::clip_name("b.mov"), "b");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+/// A picture's outlines as mask shapes over the whole output (0..1): a picture with a see-through background by its
+/// alpha, else by brightness. Traced at most 640 pixels across.
+fn traced_masks(path: &str) -> Result<Vec<Vec<[f32; 2]>>, String> {
+    let img = crate::media::decode_still(path)?.thumbnail(640, 640).to_rgba8();
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let see_through = img.pixels().any(|p| p[3] < 250);
+    let rgba: Vec<u8> = img
+        .pixels()
+        .flat_map(|p| {
+            let v = if see_through { p[3] } else { p[0].max(p[1]).max(p[2]) };
+            [v, v, v, 255]
+        })
+        .collect();
+    Ok(phosphor_engine::laser::shapes(&phosphor_engine::laser::Picture { width: w, height: h, rgba }, 0.5, 64))
+}
+
+#[cfg(test)]
+mod traced_mask_tests {
+    /// The app icon (a rounded square on a see-through background) traces to a shape inside the picture.
+    #[test]
+    fn a_picture_traces_into_mask_shapes() {
+        let icon = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/icon-1024.png");
+        let shapes = super::traced_masks(icon).expect("readable");
+        assert!(!shapes.is_empty());
+        assert!(shapes.iter().flatten().all(|p| (0.0..=1.0).contains(&p[0]) && (0.0..=1.0).contains(&p[1])));
+        assert!(shapes[0].len() >= 4);
     }
 }

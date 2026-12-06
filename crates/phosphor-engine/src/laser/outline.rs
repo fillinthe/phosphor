@@ -135,6 +135,22 @@ pub(super) fn outlines(pic: &Picture, level: f32, most: usize, own_colors: bool)
         .collect()
 }
 
+/// The outlines of the bright parts of `pic` (up to `most`, longest first) as shapes in picture space 0..1 (top-left
+/// 0, 0): for masks traced from a picture. Outlines cut off by the picture's edge are closed along it.
+pub fn shapes(pic: &Picture, level: f32, most: usize) -> Vec<Vec<[f32; 2]>> {
+    let (w, h) = (pic.width, pic.height);
+    if w < 2 || h < 2 {
+        return Vec::new();
+    }
+    let scale = 2.0 / (w.max(h) - 1) as f32;
+    let (cx, cy) = ((w - 1) as f32 * 0.5, (h - 1) as f32 * 0.5);
+    outlines(pic, level, most, false)
+        .into_iter()
+        .map(|u| u.points.iter().map(|p| [(p[0] / scale + cx) / (w - 1) as f32, (-p[1] / scale + cy) / (h - 1) as f32]).collect::<Vec<_>>())
+        .filter(|pts: &Vec<[f32; 2]>| pts.len() >= 3)
+        .collect()
+}
+
 /// A 3 × 3 box blur (edges use what's there).
 fn blur(v: &[f32], w: usize, h: usize) -> Vec<f32> {
     let mut out = vec![0.0; v.len()];
@@ -272,5 +288,27 @@ pub(crate) mod tests {
         assert_eq!(two.len(), 2);
         let span = |u: &Unit| u.points.iter().map(|p| p[0]).fold(f32::MIN, f32::max) - u.points.iter().map(|p| p[0]).fold(f32::MAX, f32::min);
         assert!(span(&two[0]) > span(&two[1]), "the biggest square first");
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    #[test]
+    fn a_bright_square_becomes_one_shape_where_it_is() {
+        let (w, h) = (40, 20);
+        let mut rgba = vec![0u8; w * h * 4];
+        for y in 5..15 {
+            for x in 10..30 {
+                rgba[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+        let shapes = super::shapes(&super::Picture { width: w, height: h, rgba }, 0.5, 8);
+        assert_eq!(shapes.len(), 1, "{shapes:?}");
+        let xs: Vec<f32> = shapes[0].iter().map(|p| p[0]).collect();
+        let ys: Vec<f32> = shapes[0].iter().map(|p| p[1]).collect();
+        let (x0, x1) = (xs.iter().cloned().fold(1.0, f32::min), xs.iter().cloned().fold(0.0, f32::max));
+        let (y0, y1) = (ys.iter().cloned().fold(1.0, f32::min), ys.iter().cloned().fold(0.0, f32::max));
+        assert!((x0 - 9.5 / 39.0).abs() < 0.05 && (x1 - 29.5 / 39.0).abs() < 0.05, "{x0} {x1}");
+        assert!((y0 - 4.5 / 19.0).abs() < 0.08 && (y1 - 14.5 / 19.0).abs() < 0.08, "{y0} {y1}");
     }
 }

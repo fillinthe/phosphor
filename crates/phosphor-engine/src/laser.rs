@@ -7,7 +7,7 @@
 
 mod outline;
 
-pub use outline::Picture;
+pub use outline::{Picture, shapes};
 
 use std::collections::HashMap;
 use std::f32::consts::TAU;

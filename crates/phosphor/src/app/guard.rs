@@ -30,6 +30,8 @@ fn bench_asks() -> bool {
 
 /// The pop-up's id (one question at a time).
 const ASK: &str = "show_guard";
+/// Temp data while "Save changes before quitting?" is asked: how many outputs are showing.
+const SAVE_ASK: &str = "save_before_quit";
 
 /// What a question says: (title, body, the button that goes ahead). `showing` = outputs open, `edited` = unsaved edits.
 fn question(g: &Guarded, showing: usize, edited: bool) -> (String, String, &'static str) {
@@ -64,7 +66,8 @@ fn question(g: &Guarded, showing: usize, edited: bool) -> (String, String, &'sta
 /// Does `g` need asking? (Outputs open, edits not saved.)
 fn needs_asking(g: &Guarded, showing: usize, edited: bool) -> bool {
     match g {
-        Guarded::Quit | Guarded::OutputsOff => showing > 0,
+        Guarded::Quit => showing > 0 || edited,
+        Guarded::OutputsOff => showing > 0,
         Guarded::NewProject | Guarded::Template(_) | Guarded::FromAccount(..) | Guarded::OpenFile(..) => showing > 0 || edited,
     }
 }
@@ -78,6 +81,15 @@ impl PhosphorApp {
             self.perform(ctx, g);
             return;
         }
+        // Quitting with changes not saved: Save / Quit without saving / Cancel (owner, 2026-12-05).
+        if matches!(g, Guarded::Quit) && edited {
+            log::info!(target: "phosphor::action", "asking first: save changes before quitting?");
+            if self.bench.is_some() {
+                println!("ASK Save changes before quitting?");
+            }
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new(SAVE_ASK), showing));
+            return;
+        }
         let (title, body, yes) = question(&g, showing, edited);
         log::info!(target: "phosphor::action", "asking first: {title}");
         if self.bench.is_some() {
@@ -89,6 +101,8 @@ impl PhosphorApp {
 
     /// Each frame: the answer to a question `guard` asked (yes = it's done now; no = it's dropped).
     pub(crate) fn guard_answers(&mut self, ctx: &egui::Context) {
+        self.save_before_quit(ctx);
+        self.unsaved_from_last_time(ctx);
         if self.guarded.is_none() {
             return;
         }
@@ -103,13 +117,82 @@ impl PhosphorApp {
 
     /// The main window asked to close (⌘Q, the red button, the Dock): while outputs are showing it waits for a yes.
     pub(crate) fn guard_close(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.quit_confirmed || (self.bench_session && !bench_asks()) || !self.state.output_open() {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.quit_confirmed || (self.bench_session && !bench_asks()) || !(self.state.output_open() || self.state.edited()) {
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         // (Quitting is the question now, whatever was being asked before.)
         if !matches!(self.guarded, Some(Guarded::Quit)) {
             self.guard(ctx, Guarded::Quit);
+        }
+    }
+
+    /// "Save changes before quitting?" while it's asked: Save (and quit), Quit without saving, Cancel. A project with
+    /// no file yet: Save… asks where (quit again afterwards).
+    fn save_before_quit(&mut self, ctx: &egui::Context) {
+        let Some(showing) = ctx.data(|d| d.get_temp::<usize>(egui::Id::new(SAVE_ASK))) else { return };
+        let name = self.state.project_path.as_deref().and_then(|p| std::path::Path::new(p).file_stem()).map(|n| n.to_string_lossy().into_owned());
+        let (mut save, mut discard, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::new("phosphor_save_before_quit")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            crate::ui::heading(ui, "Save changes before quitting?");
+            let mut body = match &name {
+                Some(n) => format!("\"{n}\" has changes that aren't saved."),
+                None => "This project has never been saved.".to_string(),
+            };
+            if showing > 0 {
+                body.push_str(&crate::ui::plural(showing, " Its output is on screen and goes dark.", " Its {0} outputs are on screen and go dark."));
+            }
+            ui.label(body);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                save = crate::ui::action_button(ui, crate::ui::Act::Go, if name.is_some() { "Save and quit" } else { "Save…" }).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.command);
+                discard = crate::ui::danger_button(ui, "Quit without saving").clicked();
+                cancel = crate::ui::command(ui, "Cancel").clicked();
+            });
+        });
+        if !(save || discard || cancel || modal.should_close()) {
+            ctx.request_repaint();
+            return;
+        }
+        ctx.data_mut(|d| d.remove::<usize>(egui::Id::new(SAVE_ASK)));
+        if save {
+            if name.is_some() {
+                // (The save thread finishes before the process ends: `on_exit` waits for it.)
+                self.state.save_project();
+                self.quit_confirmed = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                self.state.save_project_as();
+            }
+        } else if discard {
+            self.discard_on_quit = true;
+            self.quit_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// At launch, when the last run ended with changes not saved to its file: keep them, or open the saved file.
+    fn unsaved_from_last_time(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.unsaved_at_start.clone() else { return };
+        let name = std::path::Path::new(&path).file_stem().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
+        let (mut keep, mut saved) = (false, false);
+        egui::Modal::new(egui::Id::new("phosphor_unsaved_last_time")).show(ctx, |ui| {
+            ui.set_width(400.0);
+            crate::ui::heading(ui, "Changes from last time weren't saved");
+            ui.label(format!("Phosphor closed with changes to \"{name}\" that aren't in its file. Go on with them, or open the file as it was saved?"));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                keep = crate::ui::action_button(ui, crate::ui::Act::Go, "Keep the changes").clicked();
+                saved = crate::ui::command(ui, "Open the saved file").clicked();
+            });
+        });
+        if keep {
+            self.state.mark_unsaved();
+            self.unsaved_at_start = None;
+        } else if saved {
+            self.state.open_project_file(&path);
+            self.unsaved_at_start = None;
         }
     }
 
@@ -161,10 +244,11 @@ mod tests {
     /// Asked only when something would be lost: an output showing, or edits not saved.
     #[test]
     fn asks_only_when_the_show_or_edits_are_at_stake() {
-        for g in [Guarded::Quit, Guarded::OutputsOff] {
-            assert!(!needs_asking(&g, 0, true), "nothing showing: nothing goes dark");
-            assert!(needs_asking(&g, 1, false));
-        }
+        assert!(!needs_asking(&Guarded::OutputsOff, 0, true), "nothing showing: nothing goes dark");
+        assert!(needs_asking(&Guarded::OutputsOff, 1, false));
+        assert!(needs_asking(&Guarded::Quit, 1, false));
+        assert!(needs_asking(&Guarded::Quit, 0, true), "quitting with unsaved changes asks to save (owner, 2026-12-05)");
+        assert!(!needs_asking(&Guarded::Quit, 0, false));
         for g in [Guarded::NewProject, Guarded::Template(0), Guarded::OpenFile("/shows/Club.phosphor".into(), false)] {
             assert!(!needs_asking(&g, 0, false), "a saved project with no output open is replaced at once");
             assert!(needs_asking(&g, 0, true), "unsaved edits");

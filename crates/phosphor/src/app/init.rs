@@ -49,6 +49,7 @@ impl PhosphorApp {
         // The interface language: as chosen, else the computer's (PHOSPHOR_LANG=de for a bench).
         let lang = std::env::var("PHOSPHOR_LANG").ok().or_else(|| stored(KEY_LANGUAGE)).map_or(crate::i18n::Lang::Auto, |c| crate::i18n::Lang::from_code(&c));
         crate::i18n::set_language(&cc.egui_ctx, lang);
+        let quit_unsaved = stored(KEY_QUIT_UNSAVED);
         let accent = stored(KEY_ACCENT).and_then(|s| s.parse::<usize>().ok()).unwrap_or(0);
         #[cfg(not(target_arch = "wasm32"))]
         let snapshot = if bench.is_none() { crate::recovery::begin_session() } else { None };
@@ -437,6 +438,8 @@ impl PhosphorApp {
             bench_session: bench.is_some(),
             guarded: None,
             quit_confirmed: false,
+            discard_on_quit: false,
+            unsaved_at_start: None,
             bench: bench.map(|cfg| BenchRun { cfg, started: None, samples: Vec::new(), rebuilt: false, shot_requested: false, tabs_shown: 0, stalled_at: 0.0, timing_outputs: false, tile_outputs: false, flipped_at: 0.0, held_at: 0.0 }),
             gather_windows: false,
             remote_published: 0.0,
@@ -464,6 +467,20 @@ impl PhosphorApp {
             None => {}
         }
         app.install_native_menu();
+        // How the last run ended (owner, 2026-12-05): quit without saving = its saved file opens; ended with
+        // changes not saved = asked which to keep.
+        #[cfg(not(target_arch = "wasm32"))]
+        if app.bench.is_none() && app.recovered.is_none()
+            && let Some(path) = app.state.project_path.clone().filter(|p| std::path::Path::new(p).exists())
+        {
+            match quit_unsaved.as_deref() {
+                Some("discard") => {
+                    app.state.open_project_file(&path);
+                }
+                Some("1") => app.unsaved_at_start = Some(path),
+                _ => {}
+            }
+        }
         // A fresh install (nothing saved yet): say hello once.
         app.welcome_open = fresh_install;
         // The Projects window at start (not on the very first launch, in tests or in an exported show).

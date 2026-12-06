@@ -1433,12 +1433,12 @@ pub(crate) fn surface_source(ui: &mut egui::Ui, s: &mut phosphor_engine::mapping
 
 /// The edited output's mapping as an SVG drawing, or shapes from one as masks.
 #[cfg(not(target_arch = "wasm32"))]
-const IMPORT_MASK_TIP: &str = "Each closed shape in an SVG or EPS drawing becomes a mask on this output, each open line a line slice (from Illustrator, Affinity, Inkscape…: outlines only, text turned into outlines first)";
+const IMPORT_MASK_TIP: &str = "Each closed shape in an SVG or EPS drawing becomes a mask on this output, each open line a line slice (from Illustrator, Affinity, Inkscape…: outlines only, text turned into outlines first). A picture (PNG, JPG) is traced: the outlines of its solid parts (a PNG's see-through background, or else its bright parts) become masks";
 
 /// Asks for a drawing (SVG or EPS) whose shapes become masks on the output being mapped.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn import_masks(st: &mut State) {
-    st.dialogs.pick_file(crate::dialogs::Purpose::ImportMasksSvg(st.mapping_output), Some(("Drawing", &["svg", "eps", "ai"])));
+    st.dialogs.pick_file(crate::dialogs::Purpose::ImportMasksSvg(st.mapping_output), Some(("Drawing or picture", &["svg", "eps", "ai", "png", "jpg", "jpeg", "webp", "tif", "tiff"])));
 }
 
 /// "Import mask…" as a button of its own (the Studio's toolbar: it was only inside the SVG menu).
