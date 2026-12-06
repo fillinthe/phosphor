@@ -78,7 +78,9 @@ pub(crate) fn mixer(ui: &mut egui::Ui, st: &mut State) {
     egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             let count = layers.len();
-            for i in 0..count {
+            // Left to right in the order the Layers and Clips lists read top to bottom (the top layer first):
+            // it ran the other way (owner, 2026-12-06).
+            for i in (0..count).rev() {
                 if !shown[i] {
                     continue;
                 }
@@ -117,10 +119,10 @@ pub(crate) fn mixer(ui: &mut egui::Ui, st: &mut State) {
                 if let Some(a) = picked {
                     menu_act = Some((id, a));
                 }
-                // A group's strip follows its last member, like a bus.
+                // A group's strip follows its last member (as read), like a bus.
                 let parent = layers[i].parent;
                 if let Some(gid) = parent
-                    && layers.get(i + 1).and_then(|l| l.parent) != Some(gid)
+                    && i.checked_sub(1).and_then(|k| layers.get(k)).and_then(|l| l.parent) != Some(gid)
                     && let Some(g) = groups.iter_mut().find(|g| g.id == gid)
                 {
                     let name = RichText::new(format!("{} {}", icon::STACK, g.name)).small().strong().color(accent());
