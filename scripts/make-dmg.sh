@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 APP="$1"
 OUT="$2"
 VENV="${DMG_VENV:-target/dmg-venv}"
-if [[ ! -x "$VENV/bin/dmgbuild" ]]; then
+# (Made again when it doesn't run: a venv copied or moved from another folder keeps the old folder's path inside.)
+if ! "$VENV/bin/dmgbuild" --help >/dev/null 2>&1; then
+  rm -rf "$VENV"
   python3 -m venv "$VENV"
   "$VENV/bin/pip" install -q "dmgbuild==1.6.7"
 fi
