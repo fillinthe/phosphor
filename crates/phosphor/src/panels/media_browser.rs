@@ -185,15 +185,9 @@ fn tools(ui: &mut egui::Ui, st: &mut State) {
                 _ => "Videos and pictures",
             });
         });
-        crate::ui::field_menu(ui, label(icon::SLIDERS_HORIZONTAL, "View"), |ui| {
+        crate::ui::field_menu(ui, super::media::view_button_text(&st.media_view), |ui| {
             ui.set_min_width(200.0);
-            crate::ui::heading(ui, "Sort by");
-            crate::ui::toolbar(ui, |ui| {
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Name, "Name");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Newest, "Newest");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Type, "Type");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Length, "Length");
-            });
+            super::media::sort_picker(ui, &mut st.media_view);
             Level::range(&mut st.media_view.tile, 72.0, 240.0, "Tile size")
                 .default(128.0)
                 .width(180.0)
@@ -370,7 +364,7 @@ fn browse(ui: &mut egui::Ui, st: &mut State, acts: &mut Vec<MediaAct>) {
         ),
     };
     if source != MediaSource::Recent {
-        super::media::sort_items(&mut shown, bin, view.sort);
+        super::media::sort_items(&mut shown, bin, view.sort, view.reverse);
     }
     let tile_w = view.tile;
 

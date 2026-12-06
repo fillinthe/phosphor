@@ -80,6 +80,8 @@ pub struct MediaView {
     /// Favorites / a collection (the classic view's filter; kept in step with `source`), or Videos / Pictures.
     pub filter: MediaFilter,
     pub sort: MediaSort,
+    /// The sort turned around (oldest first, Z to A, shortest first): click the picked sort again.
+    pub reverse: bool,
     pub by_folder: bool,
     pub tile: f32,
     /// What the grid shows (`media_sources`).
@@ -119,6 +121,7 @@ impl Default for MediaView {
             search: String::new(),
             filter: MediaFilter::All,
             sort: MediaSort::Name,
+            reverse: false,
             by_folder: true,
             tile: 128.0,
             source: Default::default(),
@@ -289,15 +292,9 @@ fn media_classic(ui: &mut egui::Ui, st: &mut State) {
             }
         }
         // Sorting, grouping and tile size in one menu, so this row fits any column.
-        crate::ui::field_menu(ui, label(icon::SLIDERS_HORIZONTAL, "View"), |ui| {
+        crate::ui::field_menu(ui, super::media::view_button_text(&st.media_view), |ui| {
             ui.set_min_width(200.0);
-            crate::ui::heading(ui, "Sort by");
-            crate::ui::toolbar(ui, |ui| {
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Name, "Name");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Newest, "Newest");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Type, "Type");
-                crate::ui::pick_value(ui, &mut st.media_view.sort, MediaSort::Length, "Length");
-            });
+            super::media::sort_picker(ui, &mut st.media_view);
             crate::ui::toggle(ui, &mut st.media_view.by_folder, "Group by folder");
             Level::range(&mut st.media_view.tile, 72.0, 240.0, "Tile size").default(128.0).width(180.0).show(ui);
             crate::ui::toggle(ui, &mut st.media_view.classic, "Classic view").on_hover_text("One list with folders as groups (off: sources down the left)");
@@ -357,7 +354,7 @@ fn media_classic(ui: &mut egui::Ui, st: &mut State) {
         .map(|(i, _)| i)
         .collect();
     let bin = &st.comp.media_bin;
-    sort_items(&mut shown, bin, view.sort);
+    sort_items(&mut shown, bin, view.sort, view.reverse);
     let tile_w = view.tile;
     let groups: Vec<String> = if view.by_folder {
         let mut g: Vec<String> = Vec::new();
@@ -970,13 +967,59 @@ pub(crate) fn media_extras(item: &phosphor_engine::MediaItem) -> Vec<(String, St
 
 /// Puts media bin items (indexes into `bin`) in `sort`'s order (Media panel and Media browser). Each name is
 /// lowered once, not on every comparison.
-pub(crate) fn sort_items(shown: &mut [usize], bin: &[phosphor_engine::MediaItem], sort: MediaSort) {
+pub(crate) fn sort_items(shown: &mut [usize], bin: &[phosphor_engine::MediaItem], sort: MediaSort, reverse: bool) {
     match sort {
         MediaSort::Name => shown.sort_by_cached_key(|i| bin[*i].name.to_lowercase()),
         MediaSort::Newest => shown.sort_by_key(|i| std::cmp::Reverse(*i)),
         MediaSort::Type => shown.sort_by_cached_key(|i| (!crate::media::is_movie(&bin[*i].name), bin[*i].name.to_lowercase())),
         MediaSort::Length => shown.sort_by_key(|i| length_key(&bin[*i])),
     }
+    if reverse {
+        shown.reverse();
+    }
+}
+
+impl MediaSort {
+    /// Its name, turned around when `reverse` ("Newest" → "Oldest").
+    pub(crate) fn words(self, reverse: bool) -> &'static str {
+        match (self, reverse) {
+            (MediaSort::Name, false) => "A to Z",
+            (MediaSort::Name, true) => "Z to A",
+            (MediaSort::Newest, false) => "Newest",
+            (MediaSort::Newest, true) => "Oldest",
+            (MediaSort::Type, false) => "Videos first",
+            (MediaSort::Type, true) => "Pictures first",
+            (MediaSort::Length, false) => "Longest",
+            (MediaSort::Length, true) => "Shortest",
+        }
+    }
+}
+
+/// The View menu's button: what the grid is sorted by, on the button (owner, 2026-12-05: "there should be
+/// indication of what view I am in").
+pub(crate) fn view_button_text(view: &MediaView) -> String {
+    let arrow = if view.reverse { icon::SORT_ASCENDING } else { icon::SORT_DESCENDING };
+    format!("{arrow} {}", view.sort.words(view.reverse))
+}
+
+/// "Sort by": the four sorts; clicking the picked one again turns it around.
+pub(crate) fn sort_picker(ui: &mut egui::Ui, view: &mut MediaView) {
+    crate::ui::heading(ui, "Sort by");
+    crate::ui::toolbar(ui, |ui| {
+        for (sort, name) in [(MediaSort::Name, "Name"), (MediaSort::Newest, "Date"), (MediaSort::Type, "Type"), (MediaSort::Length, "Length")] {
+            let on = view.sort == sort;
+            let text = if on { format!("{name} {}", if view.reverse { icon::ARROW_UP } else { icon::ARROW_DOWN }) } else { name.to_string() };
+            if crate::ui::pick_item(ui, on, text).on_hover_text(if on { "Click again to turn the order around" } else { "Sort by this" }).clicked() {
+                if on {
+                    view.reverse = !view.reverse;
+                } else {
+                    view.sort = sort;
+                    view.reverse = false;
+                }
+            }
+        }
+    });
+    crate::ui::hint(ui, view.sort.words(view.reverse));
 }
 
 pub(crate) fn length_key(m: &phosphor_engine::MediaItem) -> std::cmp::Reverse<i64> {

@@ -239,7 +239,7 @@ pub(crate) fn entries(st: &State) -> Vec<Entry> {
                     .iter()
                     .find(|(w, _)| *w == label)
                     .map(|(_, what)| what.clone())
-                    .filter(|w| w.ends_with(" new") || w == "looking…");
+                    .filter(|w| w.ends_with(" new") || w == "looking…" || w.starts_with("downloading"));
                 let (right, badge) = match news {
                     Some(n) => (n, true),
                     None => (count(&|m| inside(&m.path, &dir)).to_string(), false),
@@ -663,11 +663,29 @@ pub(crate) enum FollowAct {
 /// "Load more" (the next older clips): under a followed account's tiles. Grayed out while a fetch runs.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn load_more(ui: &mut egui::Ui, view: &MediaView) -> bool {
-    let running = view.refresh.as_ref().and_then(|p| p.lock().ok().map(|p| p.running)).unwrap_or(false);
+    load_more_for(ui, view, None)
+}
+
+/// `load_more` with this account's progress on the button itself ("downloading 5 of 12…", then "12 new" beside it):
+/// nothing pops in above the clips (owner, 2026-12-05: "I need better indication of how many have loaded").
+pub(crate) fn load_more_for(ui: &mut egui::Ui, view: &MediaView, account: Option<&str>) -> bool {
+    let (running, line) = view
+        .refresh
+        .as_ref()
+        .and_then(|p| p.lock().ok().map(|p| (p.running, account.and_then(|a| p.lines.iter().find(|(w, _)| w == a).map(|(_, l)| l.clone())))))
+        .unwrap_or((false, None));
     let n = view.following.per_account;
-    crate::ui::command_if(ui, !running, label(icon::ARROW_DOWN, &format!("Load {n} more")))
-        .on_hover_text("Bring in the next older clips from this account (kept on this computer)")
-        .clicked()
+    let busy = running && line.as_deref().is_some_and(|l| l.starts_with("looking") || l.starts_with("downloading"));
+    let text = match (&line, busy) {
+        (Some(l), true) => label(icon::HOURGLASS_MEDIUM, l),
+        _ => label(icon::ARROW_DOWN, &format!("Load {n} more")),
+    };
+    let clicked = crate::ui::command_if(ui, !running, text).on_hover_text("Bring in the next older clips from this account (kept on this computer)").clicked();
+    // What the last fetch did, beside the button: "12 new", "that's all".
+    if !busy && let Some(l) = line.filter(|l| l.ends_with(" new") || l.starts_with("that's all") || l.starts_with("no new") || l == "up to date") {
+        crate::ui::hint(ui, l);
+    }
+    clicked
 }
 
 /// A followed account's header: Refresh (this account), Load more and what the last fetch found.
@@ -686,7 +704,8 @@ pub(crate) fn account_header(ui: &mut egui::Ui, view: &mut MediaView, account_di
         {
             refresh = Some(FollowAct::Refresh);
         }
-        if load_more(ui, view) {
+        let who = view.following.accounts.iter().find(|a| a.dir().is_some_and(|d| d.to_string_lossy() == account_dir)).map(|a| a.label());
+        if load_more_for(ui, view, who.as_deref()) {
             refresh = Some(FollowAct::More);
         }
         // The account's settings in one menu (they were four rows of buttons above the clips: owner, 2026-11-14).
