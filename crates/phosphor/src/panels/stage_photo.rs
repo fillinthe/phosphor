@@ -40,8 +40,8 @@ pub(crate) fn tree_row(ui: &mut egui::Ui, o: &mut phosphor_engine::OutputConfig,
     let (opacity, locked) = (&mut o.stage_photo_opacity, &mut o.stage_photo_locked);
     let r = super::slice_tree::layer_row(ui, 14.0, picked, icon::IMAGE, "Stage photo", Some(crate::theme::weak()), &mut shown, |ui| {
         Level::percent(opacity, "").default(0.5).width(super::slice_tree::FADE_W).tip("How strongly the stage photo shows (only here, never on the output)").show(ui);
-        let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
-        crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: no frame to drag on the canvas");
+        super::slice_tree::lock_slot(ui, locked, "Locked: no frame to drag on the canvas");
+        super::slice_tree::slot(ui, |_| {});
     });
     o.stage_photo_hidden = !shown;
     if r.clicked() {

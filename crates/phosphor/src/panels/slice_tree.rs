@@ -155,12 +155,12 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
             let text = format!("{glyph} {name}  ({})", members.len());
             // The name gets the row less a fixed switch and fade (cut short past that, whole on hover); the fade is
             // pushed to the right edge, so every group's switch and fade line up.
-            const FADE_W: f32 = 52.0;
+            // (The switch sits in the rows' lock column, the fade under theirs: one width for both, owner 2026-12-05.)
             let gap = ui.spacing().item_spacing.x;
-            let tail = crate::ui::CONTROL_H + FADE_W + 2.0 * gap;
+            let tail = SLOT_W + FADE_W + 2.0 * gap;
             let edge = ui.clip_rect().right().min(ui.max_rect().right()) - 6.0;
             let r = crate::ui::pick_item_cut(ui, all_picked, &text, edge - ui.cursor().left() - tail).on_hover_text("Click to select everything in it");
-            let fade_w = FADE_W;
+            let fade_w = FADE_W + SLOT_W + gap;
             ui.add_space((edge - ui.cursor().left() - tail + gap).max(0.0));
             crate::ui::mapped_badge(ui, &r, &target);
             if r.clicked() {
@@ -220,16 +220,17 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
         let room = ui.available_width() - indent;
         let r = layer_row(ui, indent, is_picked, icon::POLYGON, &name, None, enabled, |ui| {
             Level::percent(opacity, "").default(1.0).width(FADE_W).target(ControlTarget::SliceOpacity(id)).tip("This slice's opacity").show(ui);
+            // Always there (owner, 2026-12-05: "a lock on the mask and slice and photo so I don't accidentally click them").
+            lock_slot(ui, locked, "Locked: its points can't be dragged or nudged");
+            slot(ui, |ui| {
+                if room > 220.0 || solo {
+                    crate::ui::icon_toggle(ui, &mut solo, "S").on_hover_text("Solo: the output shows only the soloed slices (to see which is which on the real object)");
+                }
+            });
             // A slice that doesn't simply cover what's under it says so (owner's MadMapper-style list, 2026-11-15).
             if blend != phosphor_engine::mapping::SliceBlend::Normal {
                 ui.add(egui::Label::new(RichText::new(icon::CIRCLES_THREE).color(accent())).selectable(false))
                     .on_hover_text(format!("Blend: {} (right-click the row to change it)", blend.name()));
-            }
-            // Always there (owner, 2026-12-05: "a lock on the mask and slice and photo so I don't accidentally click them").
-            let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
-            crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: its points can't be dragged or nudged");
-            if room > 300.0 || solo {
-                crate::ui::icon_toggle(ui, &mut solo, "S").on_hover_text("Solo: the output shows only the soloed slices (to see which is which on the real object)");
             }
         });
         row_clicks(ui, &r, id, &name, &picked, selected, edits);
@@ -253,11 +254,10 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
         let (enabled, opacity, invert, locked) = (&mut m.enabled, &mut m.opacity, &mut m.invert, &mut m.locked);
         let r = layer_row(ui, indent, is_picked, icon::SELECTION, &name, Some(MASK_COLOR), enabled, |ui| {
             Level::percent(opacity, "").default(1.0).width(FADE_W).tip("How strongly this mask hides").show(ui);
-            let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
-            crate::ui::icon_toggle(ui, locked, glyph).on_hover_text("Locked: it can't be dragged on the canvas");
-            if ui.available_width() > 150.0 || *invert {
+            lock_slot(ui, locked, "Locked: it can't be dragged on the canvas");
+            slot(ui, |ui| {
                 crate::ui::icon_toggle(ui, invert, icon::SELECTION_INVERSE).on_hover_text("Inverted: only the inside of the mask shows");
-            }
+            });
         });
         row_clicks(ui, &r, id, &name, &picked, selected, edits);
         row_menu(&r, id, &name, m.group, &picked, &groups_now, None, acts, edits);
@@ -266,6 +266,21 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
 
 /// A row's opacity fader (slices, masks) is this wide, so they line up down the list.
 pub(crate) const FADE_W: f32 = 52.0;
+/// One icon column at a row's end (lock; solo or invert): every row gives each the same width, so they line up.
+pub(crate) const SLOT_W: f32 = 30.0;
+
+/// One icon column of a row's end (`add` may draw nothing: the column stays, so the others line up).
+pub(crate) fn slot(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(egui::vec2(SLOT_W, crate::ui::CONTROL_H), egui::Layout::top_down(egui::Align::Center), add);
+}
+
+/// The lock column of a row: open / shut padlock.
+pub(crate) fn lock_slot(ui: &mut egui::Ui, locked: &mut bool, tip: &str) {
+    slot(ui, |ui| {
+        let glyph = if *locked { icon::LOCK } else { icon::LOCK_OPEN };
+        crate::ui::icon_toggle(ui, locked, glyph).on_hover_text(tip);
+    });
+}
 
 /// One slice or mask as a layer row across the whole list: a grip, its eye, its kind and name, and `tail` (its own
 /// controls, added from the right edge). The whole row is the thing you click, drag and right-click (owner,

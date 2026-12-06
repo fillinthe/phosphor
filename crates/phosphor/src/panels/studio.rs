@@ -35,6 +35,14 @@ struct ViewState {
     rulers: bool,
 }
 
+impl ViewState {
+    /// Output `key`'s view (its canvas settings), or a fresh one. (PHOSPHOR_STUDIO_RULERS=1: rulers on, for bench
+    /// pictures.)
+    fn of(ctx: &egui::Context, key: egui::Id) -> ViewState {
+        ctx.data(|d| d.get_temp(key)).unwrap_or(ViewState { zoom: 1.0, snap: false, rulers: std::env::var_os("PHOSPHOR_STUDIO_RULERS").is_some(), ..Default::default() })
+    }
+}
+
 /// Temp-data key: when the Studio was last drawn ("Only selected" ends when it's off screen).
 pub(crate) const STUDIO_SHOWN: &str = "phosphor_studio_shown";
 /// The Studio's output canvas on screen: (pass drawn, visible area, the output's rect, output id).
@@ -105,9 +113,9 @@ pub(crate) fn studio(ui: &mut egui::Ui, st: &mut State) {
     // at least 300 points.
     let (left_id, right_id) = (egui::Id::new("studio_left_w"), egui::Id::new("studio_right_w"));
     let stored = |id: egui::Id, default: f32| ui.ctx().data_mut(|d| *d.get_persisted_mut_or(id, default));
-    let (left_now, right_now) = (stored(left_id, 230.0), stored(right_id, 340.0));
+    let (left_now, right_now) = (stored(left_id, 310.0), stored(right_id, 340.0));
     let left_max = (full.width() - right_now - 316.0).max(160.0);
-    let left_w = crate::ui::dragged_width(ui, left_id, full.left() + left_now.min(left_max) + 4.0, full.y_range(), 230.0, egui::Rangef::new(160.0, left_max), false);
+    let left_w = crate::ui::dragged_width(ui, left_id, full.left() + left_now.min(left_max) + 4.0, full.y_range(), 310.0, egui::Rangef::new(200.0, left_max), false);
     let right_max = (full.width() - left_w - 316.0).max(220.0);
     let right_w = crate::ui::dragged_width(ui, right_id, full.right() - right_now.min(right_max) - 4.0, full.y_range(), 340.0, egui::Rangef::new(220.0, right_max), true);
     let left = egui::Rect::from_min_size(full.min, egui::vec2(left_w, full.height()));
@@ -161,6 +169,13 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                 if crate::ui::small_command(ui, icon::POLYGON).on_hover_text("Add a slice (a picture surface you can corner-pin and warp)").clicked() {
                     action = Some(TreeAction::AddSlice(o.id));
                 }
+                // Drawing tools live with what they add (the canvas's view keeps the mode).
+                let vkey = egui::Id::new(("studio_view", o.id));
+                let mut vs = ViewState::of(ui.ctx(), vkey);
+                let was = (vs.drawing, vs.drawing_line);
+                if crate::ui::icon_toggle(ui, &mut vs.drawing_line, icon::LINE_SEGMENTS).on_hover_text("Draw a line slice: drag on the canvas (edges, outlines, LED-like strips)").changed() && vs.drawing_line {
+                    vs.drawing = false;
+                }
                 ui.menu_button(icon::SHAPES, |ui| {
                     crate::ui::hint(ui, "A slice in a shape (cut by a mask riding on it)");
                     for &shape in <MaskShape as phosphor_engine::Choice>::OPTIONS.iter().filter(|s| **s != MaskShape::Rectangle) {
@@ -172,12 +187,20 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                 })
                 .response
                 .on_hover_text("Add a slice in a shape: triangle, circle, star…");
-                ui.separator();
+                // Masks on a row of their own (slices above, masks below).
+                ui.end_row();
+                ui.add_space(14.0);
                 use phosphor_engine::mapping::MaskShape;
                 for (glyph, shape) in [(icon::SQUARE, MaskShape::Rectangle), (icon::CIRCLE, MaskShape::Circle), (icon::TRIANGLE, MaskShape::Triangle), (icon::HEXAGON, MaskShape::Hexagon), (icon::STAR, MaskShape::Star)] {
                     if crate::ui::small_command(ui, glyph).on_hover_text(format!("Add a {} mask (hides its inside; Invert keeps only the inside)", shape.name().to_lowercase())).clicked() {
                         action = Some(TreeAction::AddMask(o.id, shape, None));
                     }
+                }
+                if crate::ui::icon_toggle(ui, &mut vs.drawing, icon::PEN_NIB).on_hover_text("Draw a mask: click point by point on the canvas (click the first point, double-click or Enter closes it; Escape cancels), or drag to draw freehand").changed() && vs.drawing {
+                    vs.drawing_line = false;
+                }
+                if (vs.drawing, vs.drawing_line) != was {
+                    ui.ctx().data_mut(|d| d.insert_temp(vkey, vs));
                 }
                 ui.menu_button(icon::SELECTION_PLUS, |ui| {
                     let slice = o.mapping.slice_of(*selected_surface).map(|s| (s.id, s.name.clone()));
@@ -379,7 +402,7 @@ fn apply(st: &mut State, action: Option<TreeAction>, canvas: (u32, u32)) {
 fn canvases(ui: &mut egui::Ui, st: &mut State) {
     let oid = st.mapping_output;
     let key = egui::Id::new(("studio_view", oid));
-    let mut vs: ViewState = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(ViewState { zoom: 1.0, snap: false, rulers: std::env::var_os("PHOSPHOR_STUDIO_RULERS").is_some(), ..Default::default() });  // (PHOSPHOR_STUDIO_RULERS=1: rulers on, for bench pictures)
+    let mut vs = ViewState::of(ui.ctx(), key);
     let tex = st.output_tex(oid);
     let program = st.texture;
     let canvas = (st.comp.width, st.comp.height);
@@ -455,12 +478,6 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         crate::ui::icon_toggle(ui, &mut vs.snap, icon::MAGNET).on_hover_text(format!("Snap: a dragged point lands on another slice's point nearby, otherwise on the grid; a dragged or resized slice lands on the grid without bending. Hold {} while dragging to place it freely", crate::menu::command_key()));
         super::output::grid_toggle(ui, &mut o.grid);
         crate::ui::icon_toggle(ui, &mut o.mapping.test_pattern, icon::CHECKERBOARD).on_hover_text("Slice test pattern: a test pattern inside every slice instead of its picture (checks each slice's own alignment)");
-        if crate::ui::icon_toggle(ui, &mut vs.drawing, icon::PEN_NIB).on_hover_text("Draw a mask: click point by point to trace a mask (click the first point, double-click or Enter to close it; Escape cancels), or drag to draw one freehand").changed() && vs.drawing {
-            vs.drawing_line = false;
-        }
-        if crate::ui::icon_toggle(ui, &mut vs.drawing_line, icon::LINE_SEGMENTS).on_hover_text("Draw a line slice: drag on the canvas to draw a line slice by hand (edges, outlines, LED-like strips)").changed() && vs.drawing_line {
-            vs.drawing = false;
-        }
         stage_photo_menu(ui, o);
         align_menu(ui, o, *selected_surface);
         if crate::ui::icon_toggle(ui, &mut edit_on_output, icon::MONITOR_PLAY).on_hover_text("Edit on the output (E): the handles show on the output window itself").changed() {
