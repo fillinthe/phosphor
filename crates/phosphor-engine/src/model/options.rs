@@ -467,11 +467,13 @@ pub struct LaunchSettings {
     pub preload: bool,
     /// A saved look fades in over this many seconds (0 = cuts).
     pub look_fade: f32,
+    /// Keys 1–9 play the lit bank's columns. Off: those keys are free for your own mappings (owner, 2026-12-05).
+    pub number_keys: bool,
 }
 
 impl Default for LaunchSettings {
     fn default() -> Self {
-        Self { fade: true, fade_secs: 0.5, timing: LaunchTiming::Now, style: TransitionKind::Crossfade, auto_beat_match: true, transition_effect: "zoom_blur".into(), preload: true, look_fade: 1.0 }
+        Self { fade: true, fade_secs: 0.5, timing: LaunchTiming::Now, style: TransitionKind::Crossfade, auto_beat_match: true, transition_effect: "zoom_blur".into(), preload: true, look_fade: 1.0, number_keys: true }
     }
 }
 

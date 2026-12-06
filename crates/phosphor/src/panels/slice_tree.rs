@@ -264,13 +264,13 @@ fn level(ui: &mut egui::Ui, mapping: &mut Mapping, parent: Option<u64>, depth: u
 }
 
 /// A row's opacity fader (slices, masks) is this wide, so they line up down the list.
-const FADE_W: f32 = 52.0;
+pub(crate) const FADE_W: f32 = 52.0;
 
 /// One slice or mask as a layer row across the whole list: a grip, its eye, its kind and name, and `tail` (its own
 /// controls, added from the right edge). The whole row is the thing you click, drag and right-click (owner,
 /// 2026-11-14: "more like layers and not chips").
 #[allow(clippy::too_many_arguments)]
-fn layer_row(ui: &mut egui::Ui, indent: f32, picked: bool, glyph: &str, name: &str, colour: Option<Color32>, shown: &mut bool, tail: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+pub(crate) fn layer_row(ui: &mut egui::Ui, indent: f32, picked: bool, glyph: &str, name: &str, colour: Option<Color32>, shown: &mut bool, tail: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let h = crate::ui::CONTROL_H + 6.0;
     let (outer, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), Sense::click_and_drag());
     let rect = egui::Rect::from_min_max(outer.min + egui::vec2(indent, 0.0), outer.max).shrink2(egui::vec2(0.0, 1.0));

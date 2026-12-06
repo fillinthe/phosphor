@@ -94,6 +94,7 @@ mod scanner;
 mod led_scan;
 mod slice_tree;
 mod inspect;
+mod stage_photo;
 mod studio;
 mod surface;
 mod surface_presets;

@@ -136,6 +136,7 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
             });
             let mut acts = Vec::new();
             super::slice_tree::slice_rows(ui, &mut o.mapping, selected_surface, &mut acts);
+            super::stage_photo::tree_row(ui, o, selected_surface);
             for a in acts {
                 use super::slice_tree::SliceAct;
                 match a {
@@ -162,6 +163,7 @@ fn tree(ui: &mut egui::Ui, st: &mut State) {
                         action = Some(TreeAction::ImportMask(o.id));
                     }
                 });
+                super::stage_photo::add_button(ui, o);
             });
             ui.add_space(6.0);
         }
@@ -462,11 +464,8 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
             paint_texture(&p, t, frame);
         }
         // The stage photo over the output, to line slices up with the real stage (editor only).
-        if !o.stage_photo.is_empty()
-            && let Some(t) = thumbs.get_sized(&o.stage_photo, 2048)
-        {
-            p.image(t, frame, FULL_UV, crate::theme::over_picture((o.stage_photo_opacity.clamp(0.0, 1.0) * 255.0) as u8));
-        }
+        let photo = if o.stage_photo.is_empty() { None } else { thumbs.get_sized(&o.stage_photo, 2048) };
+        super::stage_photo::paint(&p, frame, o, photo);
         if vs.snap {
             for k in 1..16 {
                 let f = k as f32 / 16.0;
@@ -513,6 +512,8 @@ fn canvases(ui: &mut egui::Ui, st: &mut State) {
         let alone = super::mapping_points::selected_slices(ui.ctx(), *selected_surface).len() <= 1;
         super::mapping_points::snap_drag(ui.ctx(), snap_id, &mut o.mapping, (*selected_surface).filter(|_| vs.snap && dragging && alone), [8.0 / frame.width(), 8.0 / frame.height()], 64.0, free);
         let _ = touched;
+        // The stage photo's frame, when it's picked in the tree (after the slices: its handles win then).
+        super::stage_photo::handles(&mut child, key, frame, o, photo);
         // Right-click: what can be done here. The slice under the pointer becomes the selected one.
         let menu_key = key.with("menu_at");
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("studio_canvas_rect"), frame));

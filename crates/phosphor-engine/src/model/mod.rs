@@ -4,6 +4,7 @@
 #[macro_use]
 mod choice;
 mod composition;
+mod columns;
 mod comps;
 mod cuts;
 mod designer;

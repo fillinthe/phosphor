@@ -66,8 +66,14 @@ pub(crate) fn stack(ui: &mut egui::Ui, st: &mut State) {
         let ctx = ui.ctx().clone();
         let mut cx = CellCtx { thumbs, clip_cells, preview_wants, preview_keys, preview_textures, also_clips, ctx };
         let sel_is_layer = selected.is_some_and(|s| comp.layers.iter().any(|l| l.id == s));
-        egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            column_headers(ui, &grid, strip_w, &mut out);
+        // The column headers stay in sight while the rows scroll under them (owner, 2026-12-05).
+        let grid_id = ui.make_persistent_id("clip_grid_scroll");
+        let to = super::clip_grid::sticky_headers(ui, grid_id, &grid, strip_w, &mut out);
+        let mut area = egui::ScrollArea::both().id_salt("clip_grid_scroll").auto_shrink(false);
+        if let Some(x) = to {
+            area = area.horizontal_scroll_offset(x);
+        }
+        area.show(ui, |ui| {
             // Comps are bands, the later (on top in the master) first. No comps, or one plain one: just the layers.
             let comp_ids: Vec<Option<u64>> = if comp.comps.is_empty() { vec![None] } else { comp.comps.iter().rev().map(|c| Some(c.id)).collect() };
             let many = comp.comps.len() > 1;

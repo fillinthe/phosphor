@@ -122,6 +122,11 @@ pub struct OutputConfig {
     pub stage_photo: String,
     /// How strongly the stage photo shows over the output in the editor (0..1).
     pub stage_photo_opacity: f32,
+    /// Where the stage photo sits over the output: x, y, width, height in output space (0..1; the whole output by
+    /// default). Moved and sized in the Studio (its row in the tree, then the handles on the canvas).
+    pub stage_photo_rect: [f32; 4],
+    /// The stage photo hidden in the editor (its eye in the tree) without forgetting it.
+    pub stage_photo_hidden: bool,
     /// The projector on this output, switched on/off and shuttered over PJLink.
     #[serde(default)]
     pub projector: Option<Projector>,
@@ -235,7 +240,7 @@ impl GridOverlay {
 
 impl Default for OutputConfig {
     fn default() -> Self {
-        Self { id: 0, name: "Output".into(), enabled: true, width: 0, height: 0, mapping: Mapping::default(), syphon: false, color: ColorGrade::default(), screen: String::new(), grid: GridOverlay::default(), stage_photo: String::new(), stage_photo_opacity: 0.5, projector: None, program: None, smooth: false, flip_x: false, flip_y: false, delay_frames: 0, frozen: false, background: String::new(), background_opacity: 1.0, stage: None }
+        Self { id: 0, name: "Output".into(), enabled: true, width: 0, height: 0, mapping: Mapping::default(), syphon: false, color: ColorGrade::default(), screen: String::new(), grid: GridOverlay::default(), stage_photo: String::new(), stage_photo_opacity: 0.5, stage_photo_rect: [0.0, 0.0, 1.0, 1.0], stage_photo_hidden: false, projector: None, program: None, smooth: false, flip_x: false, flip_y: false, delay_frames: 0, frozen: false, background: String::new(), background_opacity: 1.0, stage: None }
     }
 }
 

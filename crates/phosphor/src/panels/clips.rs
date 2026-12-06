@@ -191,8 +191,14 @@ pub(crate) fn clips(ui: &mut egui::Ui, st: &mut State) {
         let State { comp, thumbs, clip_cells, preview_wants, preview_keys, preview_textures, layer_textures, selected, also_clips, controls_locked, .. } = st;
         let ctx = ui.ctx().clone();
         let mut cx = CellCtx { thumbs, clip_cells, preview_wants, preview_keys, preview_textures, also_clips, ctx };
-        egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            column_headers(ui, &grid, ROW_HEADER_W, &mut out);
+        // The column headers stay in sight while the rows scroll under them (owner, 2026-12-05).
+        let grid_id = ui.make_persistent_id("clip_grid_scroll");
+        let to = super::clip_grid::sticky_headers(ui, grid_id, &grid, ROW_HEADER_W, &mut out);
+        let mut area = egui::ScrollArea::both().id_salt("clip_grid_scroll").auto_shrink(false);
+        if let Some(x) = to {
+            area = area.horizontal_scroll_offset(x);
+        }
+        area.show(ui, |ui| {
             let n = comp.layers.len();
             // Every comp's rows, under its name (as in Layers), the later comp first. Always open here: a fold made in
             // Layers hid a comp's clips with nothing here to open it again.

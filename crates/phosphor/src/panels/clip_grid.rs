@@ -22,6 +22,8 @@ pub(crate) struct Grid {
     pub has_layers: bool,
     /// Which columns are playing (a clip of theirs is live on some layer): only their headers are lit.
     pub live: Vec<bool>,
+    /// Keys 1–9 play the lit bank's columns (`LaunchSettings::number_keys`).
+    pub number_keys: bool,
 }
 
 /// Which of the first `cols` columns have a clip playing on some layer of the open comp.
@@ -70,6 +72,7 @@ impl Grid {
             pressed,
             has_layers: st.comp.layers.iter().any(|l| st.comp.in_open_comp(l)),
             live: live_columns(&st.comp, cols),
+            number_keys: st.comp.launch.number_keys,
         };
         (grid, out)
     }
@@ -120,6 +123,10 @@ pub(crate) struct RowOut {
     pub favorite: Option<(u64, usize)>,
     /// Stop this layer's clip (`MASTER_ID`: every layer's).
     pub stop: Option<u64>,
+    /// Columns to delete (a header's right-click menu).
+    pub delete_columns: Option<Vec<usize>>,
+    /// Keys 1–9 play columns, switched on / off.
+    pub number_keys: Option<bool>,
 }
 
 /// Tempo (tap, bpm, resync, beat dots, MIDI clock, Link, AUTO), the launch settings, the bank and columns.
@@ -223,8 +230,31 @@ pub(crate) fn transport_bar(ui: &mut egui::Ui, st: &mut State) {
             st.clip_page = c / CLIP_PAGE_SIZE;
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(SCROLL_TO_LIVE), true));
         }
-        help(ui, &format!("Keys 1–{CLIP_PAGE_SIZE} trigger the lit bank's columns · drop files or a folder onto a cell to fill the row · right-click a cell"));
     });
+}
+
+/// Temp data: the columns picked with Shift / Cmd-click on their headers (to delete several).
+fn picked_columns_key() -> egui::Id {
+    egui::Id::new("clip_columns_picked")
+}
+
+/// The column headers kept in sight while the rows scroll under them: drawn above the grid's scroll area (`grid_id`),
+/// following its sideways scroll. Returns the sideways offset the grid should take this frame (to bring the playing
+/// column into sight), if any.
+pub(crate) fn sticky_headers(ui: &mut egui::Ui, grid_id: egui::Id, grid: &Grid, head_w: f32, out: &mut RowOut) -> Option<f32> {
+    let state = egui::scroll_area::State::load(ui.ctx(), grid_id);
+    let x = state.map_or(0.0, |s| s.offset.x);
+    // "Playing: column N" asked to bring it into sight: the grid scrolls there (the headers follow it).
+    let want = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new(SCROLL_TO_LIVE))).unwrap_or(false);
+    let step = grid.cell.x + ui.spacing().item_spacing.x;
+    let target = want.then(|| grid.live.iter().position(|l| *l)).flatten().map(|c| (head_w + ui.spacing().item_spacing.x + c as f32 * step - ui.available_width() / 2.0 + grid.cell.x / 2.0).max(0.0));
+    egui::ScrollArea::horizontal()
+        .id_salt(("clip_headers", grid_id))
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(egui::scroll_area::ScrollSource::NONE)
+        .horizontal_scroll_offset(target.unwrap_or(x))
+        .show(ui, |ui| column_headers(ui, grid, head_w, out));
+    target
 }
 
 /// The column headers: each triggers its whole column (`head_w` = the width of the layer strips before them).
@@ -247,9 +277,9 @@ pub(crate) fn column_headers(ui: &mut egui::Ui, grid: &Grid, head_w: f32, out: &
         let mut in_sight = true;
         let first_live = grid.live.iter().position(|x| *x);
         for c in 0..grid.cols {
-            let keyed = c / CLIP_PAGE_SIZE == grid.bank;
+            let keyed = grid.number_keys && c / CLIP_PAGE_SIZE == grid.bank;
             let live = grid.live.get(c).copied().unwrap_or(false);
-            let mut tip = if keyed { format!("Trigger this column on every layer (key {}) · right-click to Learn", c % CLIP_PAGE_SIZE + 1) } else { "Trigger this column on every layer · right-click to Learn".to_string() };
+            let mut tip = if keyed { format!("Trigger this column on every layer (key {}) · Shift-click to pick several · right-click to Learn or delete", c % CLIP_PAGE_SIZE + 1) } else { "Trigger this column on every layer · Shift-click to pick several · right-click to Learn or delete".to_string() };
             if live {
                 tip = format!("Playing now. {tip}");
             }
@@ -268,11 +298,41 @@ pub(crate) fn column_headers(ui: &mut egui::Ui, grid: &Grid, head_w: f32, out: &
                     head.scroll_to_me(Some(egui::Align::Center));
                 }
             }
+            // Shift / Cmd-click picks columns (several, to delete them together); a plain click plays the column.
+            let mut picked: Vec<usize> = ui.ctx().data(|d| d.get_temp(picked_columns_key())).unwrap_or_default();
             if head.clicked() {
-                out.triggers.push(Trigger::Column(c));
+                if ui.input(|i| i.modifiers.shift || i.modifiers.command) {
+                    match picked.iter().position(|x| *x == c) {
+                        Some(k) => {
+                            picked.remove(k);
+                        }
+                        None => picked.push(c),
+                    }
+                } else {
+                    picked.clear();
+                    out.triggers.push(Trigger::Column(c));
+                }
+                ui.ctx().data_mut(|d| d.insert_temp(picked_columns_key(), picked.clone()));
+            }
+            if picked.contains(&c) {
+                ui.painter().rect_stroke(head.rect, 4.0, egui::Stroke::new(2.0, crate::theme::accent()), egui::StrokeKind::Inside);
             }
             mapped_badge(ui, &head, &ControlTarget::TriggerColumn(c));
-            head.right_menu(|ui| learn_items(ui, &ControlTarget::TriggerColumn(c)));
+            head.right_menu(|ui| {
+                learn_items(ui, &ControlTarget::TriggerColumn(c));
+                ui.separator();
+                let mut keys = grid.number_keys;
+                if toggle(ui, &mut keys, format!("Keys 1–{CLIP_PAGE_SIZE} play columns")).on_hover_text("Off: the number keys are free; map any key to a column with Learn above").changed() {
+                    out.number_keys = Some(keys);
+                }
+                let these = if picked.contains(&c) && picked.len() > 1 { picked.clone() } else { vec![c] };
+                let words = if these.len() > 1 { format!("Delete {} columns", these.len()) } else { format!("Delete column {}", c + 1) };
+                if grid.cols > 1 && danger_button(ui, label(icon::TRASH, &words)).on_hover_text("Their clips on every layer go; the columns after move left (Undo brings them back)").clicked() {
+                    out.delete_columns = Some(these);
+                    ui.ctx().data_mut(|d| d.remove_temp::<Vec<usize>>(picked_columns_key()));
+                    ui.close();
+                }
+            });
         }
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(LIVE_IN_SIGHT), in_sight));
     });
@@ -449,6 +509,12 @@ pub(crate) fn clip_cells(ui: &mut egui::Ui, grid: &Grid, cx: &mut CellCtx, layer
 
 /// Does what the cells asked: drops, plays, selection, row menus, releases.
 pub(crate) fn apply_row_out(ui: &egui::Ui, st: &mut State, out: RowOut, now: f64) {
+    if let Some(cols) = &out.delete_columns {
+        st.comp.delete_columns(cols);
+    }
+    if let Some(on) = out.number_keys {
+        st.comp.launch.number_keys = on;
+    }
     if let Some(id) = out.stop {
         st.stop_clips(id, now);
     }

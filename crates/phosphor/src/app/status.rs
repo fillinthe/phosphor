@@ -22,7 +22,7 @@ impl PhosphorApp {
         egui::Panel::bottom("status_line").show(ui, |ui| {
             crate::ui::toolbar(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                let st = &self.state;
+                let st = &mut self.state;
                 let small = |t: String, c: Color32| RichText::new(t).small().color(c);
                 // Outputs.
                 let outs: Vec<(String, bool)> = st.comp.outputs.iter().filter(|o| o.enabled).map(|o| (o.name.clone(), st.output_window_open(o.id))).collect();
@@ -54,10 +54,23 @@ impl PhosphorApp {
                 {
                     lift_blackout = true;
                 }
-                if st.comp.sound_muted
-                    && ui.add(egui::Label::new(small(format!("{} Sound muted", icon::SPEAKER_SIMPLE_X), crate::theme::WARN)).sense(egui::Sense::click())).on_hover_text("All sound is off: click to turn it back on").clicked()
-                {
-                    unmute = true;
+                // Main sound, always here and small: its level, and its switch (off = all sound off). It used to show
+                // only while muted, as words, and went away when clicked (owner, 2026-12-05).
+                let mut on = !st.comp.sound_muted;
+                crate::ui::Level::percent(&mut st.comp.volume, icon::SPEAKER_HIGH)
+                    .max(2.0)
+                    .default(1.0)
+                    .width(84.0)
+                    .target(phosphor_engine::ControlTarget::App(phosphor_engine::AppControl::MasterVolume))
+                    .switch(&mut on, Some(phosphor_engine::ControlTarget::App(phosphor_engine::AppControl::MuteSound)))
+                    .tip("Main sound (movie sound, all layers): drag for the level, the switch turns all sound off")
+                    .show(ui);
+                if on == st.comp.sound_muted {
+                    if on {
+                        unmute = true;
+                    } else {
+                        st.comp.sound_muted = true;
+                    }
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if st.net.running() {

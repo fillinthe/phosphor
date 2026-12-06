@@ -188,6 +188,9 @@ impl PhosphorApp {
         if ctx.memory(|m| m.focused().is_some()) || panels::designer_owns_keys(ctx) {
             return;
         }
+        if !self.state.comp.launch.number_keys {
+            return;
+        }
         let Some(sel) = self.state.selected else { return };
         if sel == phosphor_engine::MASTER_ID {
             return;
