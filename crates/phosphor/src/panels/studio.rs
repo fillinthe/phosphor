@@ -945,6 +945,7 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
     let oid = st.mapping_output;
     let clipboard_len = st.fx_clipboard.len();
     let mut fx_action = None;
+    let mut shape_act = None;
     let State {
         comp,
         selected_surface,
@@ -980,6 +981,10 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
                 s.match_picture_shape(canvas, size);
             }
             super::mapping_points::point_fields(ui, s, size);
+            let sid = s.id;
+            ui.separator();
+            shape_act = super::shape_tools::shape_section(ui, &mut o.mapping, sid, size, false);
+            let Some(s) = o.mapping.surfaces.iter_mut().find(|s| s.id == sid) else { return };
             ui.separator();
             surface_settings(ui, s, layers, groups, &others);
             ui.separator();
@@ -998,6 +1003,8 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
             mask_settings(ui, m);
             let mid = m.id;
             super::mapping::mask_attach_row(ui, &mut o.mapping, mid);
+            ui.separator();
+            shape_act = super::shape_tools::shape_section(ui, &mut o.mapping, mid, size, true);
         } else {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(icon::PROJECTOR_SCREEN).color(accent()));
@@ -1016,6 +1023,22 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
             super::projector::projector_settings(ui, o, projectors);
         }
     });
+    if let Some(a) = shape_act {
+        use super::shape_tools::ShapeAct;
+        let new = st.comp.new_id();
+        if let Some(o) = st.comp.outputs.iter_mut().find(|o| o.id == oid) {
+            let made = match a {
+                ShapeAct::SliceFromMask(m) => {
+                    let (w, h) = o.size((st.comp.width, st.comp.height));
+                    o.mapping.slice_from_mask(m, new, w as f32 / h.max(1) as f32)
+                }
+                ShapeAct::MaskFromSlice(s) => o.mapping.mask_from_slice(s, new),
+            };
+            if made.is_some() {
+                st.selected_surface = made;
+            }
+        }
+    }
     if let Some((sid, a)) = fx_action {
         super::effects::apply_fx_action(st, sid, a);
     }

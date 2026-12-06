@@ -7,11 +7,13 @@ mod align;
 mod bend;
 mod groups;
 mod shadow;
+mod shape_ops;
 mod transform;
 mod windows;
 pub use align::Align;
 pub use bend::{Bend, inside};
 pub use groups::SliceGroup;
+pub use shape_ops::ShapeBox;
 pub use transform::{CanvasShape, ShapeTransform, TransformPart};
 
 /// A corner-pinned quad. Coordinates are output-space 0..1 with the origin at the top-left.
@@ -1179,16 +1181,26 @@ pub enum MaskShape {
     Rectangle,
     Circle,
     Triangle,
+    Diamond,
+    Pentagon,
+    Hexagon,
+    Octagon,
+    Star,
 }
 
 impl MaskShape {
-    pub const ALL: [MaskShape; 3] = [MaskShape::Rectangle, MaskShape::Circle, MaskShape::Triangle];
+    pub const ALL: [MaskShape; 8] = [MaskShape::Rectangle, MaskShape::Circle, MaskShape::Triangle, MaskShape::Diamond, MaskShape::Pentagon, MaskShape::Hexagon, MaskShape::Octagon, MaskShape::Star];
 
     pub fn name(self) -> &'static str {
         match self {
             MaskShape::Rectangle => "Rectangle",
             MaskShape::Circle => "Circle",
             MaskShape::Triangle => "Triangle",
+            MaskShape::Diamond => "Diamond",
+            MaskShape::Pentagon => "Pentagon",
+            MaskShape::Hexagon => "Hexagon",
+            MaskShape::Octagon => "Octagon",
+            MaskShape::Star => "Star",
         }
     }
 
@@ -1202,6 +1214,24 @@ impl MaskShape {
                 [0.5 + rx * a.cos(), 0.5 + r * a.sin()]
             }).collect(),
             MaskShape::Triangle => vec![[0.5, 0.5 - r], [0.5 + rx * 1.15, 0.5 + r * 0.6], [0.5 - rx * 1.15, 0.5 + r * 0.6]],
+            // Regular shapes, point up, round the middle (the same size on screen whatever the output's shape).
+            MaskShape::Diamond | MaskShape::Pentagon | MaskShape::Hexagon | MaskShape::Octagon | MaskShape::Star => {
+                let (n, inner) = match self {
+                    MaskShape::Diamond => (4, None),
+                    MaskShape::Pentagon => (5, None),
+                    MaskShape::Hexagon => (6, None),
+                    MaskShape::Octagon => (8, None),
+                    _ => (5, Some(0.42)),
+                };
+                let steps = if inner.is_some() { n * 2 } else { n };
+                (0..steps)
+                    .map(|i| {
+                        let a = -std::f32::consts::FRAC_PI_2 + i as f32 / steps as f32 * std::f32::consts::TAU;
+                        let k = if inner.is_some() && i % 2 == 1 { inner.unwrap_or(1.0) } else { 1.0 };
+                        [0.5 + rx * k * a.cos(), 0.5 + r * k * a.sin()]
+                    })
+                    .collect()
+            }
         }
     }
 }
