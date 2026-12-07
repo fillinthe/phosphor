@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.47 (2026-12-06)
+
+- Problem reports show when each crash happened, only include what's new since the last report, and show a crash
+  that repeated once, with how many times.
+
 ## 0.5.46 (2026-12-06)
 
 - Mapping Studio, laid out like other mapping apps: the list of slices and masks with what you picked under it on the
