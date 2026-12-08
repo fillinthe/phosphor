@@ -65,6 +65,7 @@ scripts/bundle-mac.sh   # builds, signs, installs /Applications/Phosphor.app
 - **Shows:** undo, crash recovery, Export Show (a standalone app with the media), Lock Controls (play-only mode with a
   password), start at login for installations, import Resolume compositions (.avc), VDMX projects and MadMapper projects, find missing media.
 - **Free and open source** (GPL). Donate, Report a Bug and Check for Updates are in the app.
+- **12 languages**: English, Español, Deutsch, Français, Italiano, Português (Brasil), Nederlands, Polski, Türkçe, 日本語, 简体中文 and 한국어, each covering the whole app.
 
 ## Run from source (macOS)
 
