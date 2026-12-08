@@ -412,6 +412,9 @@ pub fn spawn_watchdog() {
 /// seconds, in which case it's killed). If it went without a clean quit, reopens Phosphor
 /// (unless it has crashed 3 times in the last 2 minutes, to avoid a crash loop).
 pub fn run_watchdog(pid: u32) {
+    // Windows: a handle held from the start keeps the process's exit code readable after it's gone (how it ended).
+    #[cfg(windows)]
+    let held = Held::open(pid);
     let mut last_beat: Option<String> = None;
     let mut stale = 0.0f64;
     let mut noted_idle = false;
@@ -531,7 +534,11 @@ pub fn run_watchdog(pid: u32) {
         let log = crash_log_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         if !logged_since(&log, now.saturating_sub(JUST_LOGGED)) {
             let state = last_beat.as_deref().map(beat_state).unwrap_or("");
-            log_line(&ended_line(now, beat_seen.map(|t| t.elapsed().as_secs()), state));
+            #[cfg(windows)]
+            let how = held.as_ref().and_then(Held::exit_code).map(crate::crash_signals::exit_words);
+            #[cfg(not(windows))]
+            let how: Option<String> = None;
+            log_line(&ended_line(now, beat_seen.map(|t| t.elapsed().as_secs()), state, how.as_deref()));
         }
         let mut recent: Vec<u64> = crashes_path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -546,6 +553,38 @@ pub fn run_watchdog(pid: u32) {
         }
         relaunch();
         return;
+    }
+}
+
+/// A handle to the watched process, held so its exit code can still be read once it has ended.
+#[cfg(windows)]
+struct Held(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Held {
+    fn open(pid: u32) -> Option<Held> {
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        // SAFETY: a query-only handle to the process we watch, closed on drop.
+        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        (!h.is_null()).then_some(Held(h))
+    }
+
+    /// The exit code, once it has ended.
+    fn exit_code(&self) -> Option<u32> {
+        use windows_sys::Win32::Foundation::STILL_ACTIVE;
+        use windows_sys::Win32::System::Threading::GetExitCodeProcess;
+        let mut code = 0u32;
+        // SAFETY: the handle is ours and open.
+        let ok = unsafe { GetExitCodeProcess(self.0, &mut code) } != 0;
+        (ok && code != STILL_ACTIVE as u32).then_some(code)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        // SAFETY: closes the handle `open` made.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
     }
 }
 
@@ -816,11 +855,13 @@ fn logged_since(log: &str, since: u64) -> bool {
 
 /// What crash.log says for a run that went without quitting and without anything being logged. On Mac and Linux a
 /// crash inside Phosphor logs its signal, so nothing logged means it was ended from outside; Windows can't tell yet.
-fn ended_line(now: u64, last_frame_ago: Option<u64>, state: &str) -> String {
+fn ended_line(now: u64, last_frame_ago: Option<u64>, state: &str, how: Option<&str>) -> String {
     let what = if cfg!(unix) {
-        "ended from outside (no panic, freeze or crash signal): Force Quit, the system, or the power"
+        "ended from outside (no panic, freeze or crash signal): Force Quit, the system, or the power".to_string()
+    } else if let Some(how) = how {
+        format!("ended without quitting: {how}")
     } else {
-        "ended without quitting (no panic or freeze logged)"
+        "ended without quitting (no panic or freeze logged)".to_string()
     };
     let mut line = format!("[{now}] {what}\n");
     let ago = last_frame_ago.map(|s| format!("{s} s before the end"));
@@ -885,10 +926,10 @@ mod tests {
         // Only old entries (or none): this end said nothing.
         assert!(!logged_since("[90] froze (no heartbeat for 20 s); restarted by the watchdog\n", 970));
         assert!(!logged_since("", 970));
-        let line = ended_line(1000, Some(1), "window minimized=no focused=yes occluded=no fullscreen=no, 1 outputs open");
+        let line = ended_line(1000, Some(1), "window minimized=no focused=yes occluded=no fullscreen=no, 1 outputs open", None);
         assert!(line.starts_with("[1000] ended "), "{line}");
         assert!(line.ends_with("  last frame: 1 s before the end; window minimized=no focused=yes occluded=no fullscreen=no, 1 outputs open\n"), "{line}");
-        assert_eq!(ended_line(5, None, "").lines().count(), 1);
+        assert_eq!(ended_line(5, None, "", None).lines().count(), 1);
         // The line it writes is found by the next look.
         assert!(logged_since(&line, 1000));
     }

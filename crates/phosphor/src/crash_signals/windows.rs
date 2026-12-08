@@ -102,6 +102,21 @@ unsafe extern "system" fn on_session_message(window: windows_sys::Win32::Foundat
     }
 }
 
+/// What a process's exit code says about how it ended, for the watchdog's line when nothing else was logged
+/// ("ended without quitting" on Windows said nothing more: reports 2026-12-03 to 12-08).
+pub fn exit_words(code: u32) -> String {
+    match code {
+        0 => "exit code 0: closed without Phosphor's own Quit".into(),
+        1 => "exit code 1: ended by Task Manager's End task or another program".into(),
+        3 => "exit code 3: aborted (a library called abort)".into(),
+        101 => "exit code 101: a panic on the main thread".into(),
+        0xC000_0017 | 0xC000_012D => format!("out of memory (0x{code:08X})"),
+        0xC000_0409 => "fast fail (0xC0000409): out of memory or a fatal error in Rust or a library".into(),
+        c if c >= 0xC000_0000 => format!("{} (0x{c:08X})", words(c)),
+        c => format!("exit code {c}"),
+    }
+}
+
 /// What crash.log says for an exception code.
 fn words(code: u32) -> &'static str {
     match code {
@@ -223,6 +238,10 @@ mod tests {
         assert_eq!(&d[at..], b"0");
         assert!(words(0xC000_0005).contains("access violation"));
         assert_eq!(words(0x1234), "crashed: unhandled exception");
+        assert!(exit_words(1).contains("Task Manager"));
+        assert!(exit_words(0xC000_00FD).contains("stack overflow") && exit_words(0xC000_00FD).ends_with("(0xC00000FD)"));
+        assert!(exit_words(0xC000_0409).starts_with("fast fail"));
+        assert_eq!(exit_words(7), "exit code 7");
         // This test's own code is in the test program.
         let mut name = [0u8; 128];
         let (n, base) = module_of(codes_and_numbers_read_as_they_should as fn() as usize, &mut name);

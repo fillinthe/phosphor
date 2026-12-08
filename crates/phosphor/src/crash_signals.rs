@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::install;
+pub use windows::{exit_words, install};
 
 /// crash.log, opened for appending when the handlers go in (nothing can be opened safely inside one).
 #[cfg(unix)]
