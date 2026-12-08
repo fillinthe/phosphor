@@ -13,7 +13,7 @@ impl PhosphorApp {
         }
         // (Open Recent in the macOS menu bar follows the list.)
         #[cfg(target_os = "macos")]
-        if self.native_menu.is_some() && self.native_recent != self.state.recent {
+        if self.native_menu.is_some() && (self.native_recent != self.state.recent || self.native_supporter != crate::support::supporter()) {
             self.install_native_menu();
         }
         actions.extend(ctx.data_mut(|d| d.remove_temp::<Vec<crate::menu::Action>>(egui::Id::new(MENU_REQUEST))).unwrap_or_default());
@@ -422,7 +422,7 @@ impl PhosphorApp {
                                 crate::history::set_undo_playback(launches);
                             }
                             let mut donate = crate::support::donate_shown();
-                            if crate::ui::toggle(ui, &mut donate, "Donate button").on_hover_text("The orange Donate button in the top bar (right-click it to hide it). Donating is always in the Help menu").changed() {
+                            if !crate::support::supporter() && crate::ui::toggle(ui, &mut donate, "Donate button").on_hover_text("The orange Donate button in the top bar (right-click it to hide it). Donating is always in the Help menu").changed() {
                                 crate::support::set_donate_shown(donate);
                             }
                             let mut tips = theme::tooltips_on();
@@ -527,6 +527,7 @@ impl PhosphorApp {
                 Entry::Sep => {
                     ui.separator();
                 }
+                Entry::Item(crate::menu::Action::Donate, ..) if crate::support::supporter() => {}
                 Entry::Item(a, label, sc) => {
                     let enabled = match a {
                         Action::Undo => can_undo,

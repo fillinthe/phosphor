@@ -388,6 +388,7 @@ pub mod native {
             for e in entries.iter() {
                 match e {
                     Entry::Item(Action::Quit, ..) => {}
+                    Entry::Item(Action::Donate, ..) if crate::support::supporter() => {}
                     Entry::Item(a, label, sc) => {
                         sub.append(&item(*a, label, *sc, &mut actions)).ok()?;
                     }

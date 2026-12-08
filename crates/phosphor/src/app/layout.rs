@@ -41,6 +41,7 @@ impl PhosphorApp {
             let recent: Vec<String> = self.state.recent.iter().map(|p| recent_name(p)).collect();
             self.native_menu = crate::menu::native::install(&panels, &layouts, &saved, &recent);
             self.native_recent.clone_from(&self.state.recent);
+            self.native_supporter = crate::support::supporter();
         }
     }
 

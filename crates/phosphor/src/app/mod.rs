@@ -1328,6 +1328,9 @@ pub struct PhosphorApp {
     /// The recent projects the macOS menu bar's Open Recent lists now (installed again when the list changes).
     #[cfg(target_os = "macos")]
     native_recent: Vec<String>,
+    /// Whether the macOS menu bar was built for a paying account (no Donate item).
+    #[cfg(target_os = "macos")]
+    native_supporter: bool,
     title: String,
     /// Exported show: open its outputs on the first frames.
     show_start: Option<u32>,

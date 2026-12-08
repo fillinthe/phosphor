@@ -458,6 +458,7 @@ impl Account {
                     self.checked = true;
                     self.need_code = a.two_factor;
                     if let Some(e) = a.error {
+                        crate::support::set_supporter(false);
                         if self.user.take().is_some() || !self.token.is_empty() {
                             self.token.clear();
                             store_token(&self.token);
@@ -466,6 +467,7 @@ impl Account {
                     } else {
                         self.user = a.user;
                         self.ent = a.entitlements.unwrap_or_default();
+                        crate::support::set_supporter(self.ent.plan == "pro");
                         if let Some(t) = a.token {
                             self.token = t;
                             store_token(&self.token);
@@ -478,6 +480,7 @@ impl Account {
                 Reply::SignedOut | Reply::Expired => {
                     let expired = matches!(r, Reply::Expired) && self.user.is_some();
                     self.user = None;
+                    crate::support::set_supporter(false);
                     self.projects.clear();
                     self.storage = None;
                     self.docs = Default::default();

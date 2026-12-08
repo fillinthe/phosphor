@@ -418,6 +418,8 @@ impl PhosphorApp {
             native_menu: None,
             #[cfg(target_os = "macos")]
             native_recent: Vec::new(),
+            #[cfg(target_os = "macos")]
+            native_supporter: false,
             title: String::new(),
             show_start: None,
             layouts,

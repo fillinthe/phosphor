@@ -48,8 +48,20 @@ pub fn set_donate_shown(on: bool) {
     DONATE_SHOWN.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Signed in to an account that pays (Pro or a founding member: founders are Pro for good). Owner 2026-12-08:
+/// people who pay are never asked to donate (no top-bar button, no Help menu item, no switch for it).
+static SUPPORTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn supporter() -> bool {
+    SUPPORTER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_supporter(on: bool) {
+    SUPPORTER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn donate_button(ui: &mut egui::Ui) {
-    if !donate_shown() {
+    if !donate_shown() || supporter() {
         return;
     }
     // Anyone may put it away for good: an x inside the orange button, at its right end (and the same in its
