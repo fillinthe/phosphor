@@ -4,6 +4,10 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.50 (2026-12-08)
+- Match the beat on a movie with no steady beat now just says so, without offering to report a problem.
+- Windows: when Phosphor ends unexpectedly, its log now says how (closed by another program, out of memory and so on), so these reports can be tracked down.
+
 ## 0.5.49 (2026-12-08)
 - Signed in with Pro or a founding membership: no more Donate button or Donate menu item. Thank you for supporting Phosphor.
 - Every language (Español, Deutsch, Français, Italiano, Português, 日本語, 简体中文, 한국어, Nederlands, Polski, Türkçe) now covers all of the app, including the newest windows and messages.
