@@ -215,8 +215,24 @@ fn without_names(line: &str) -> String {
         let cut = out.find(['/', '\u{2190}', '\u{2192}']).unwrap_or(out.len());
         return out[..cut].trim_end().to_string();
     }
-    let cut = line.find(['/', '"', '\'', '«', '“', '\u{2190}', '\u{2192}']).unwrap_or(line.len());
-    line[..cut].trim_end().to_string()
+    // An apostrophe inside a word ("Couldn't") isn't a quote: cutting there left "update: not installed: Couldn"
+    // in every report of a failed update (2026-12-08).
+    let chars: Vec<(usize, char)> = line.char_indices().collect();
+    let cut = chars
+        .iter()
+        .enumerate()
+        .find(|&(i, &(_, c))| match c {
+            '\'' => !(i > 0 && chars[i - 1].1.is_alphabetic() && chars.get(i + 1).is_some_and(|n| n.1.is_alphabetic())),
+            _ => matches!(c, '/' | '"' | '«' | '“' | '\u{2190}' | '\u{2192}'),
+        })
+        .map_or(line.len(), |(_, &(at, _))| at);
+    let kept = line[..cut].trim_end();
+    // What went wrong comes after the path ("Couldn't replace /Applications/Phosphor.app: Permission denied"):
+    // keep the last ": cause" when it holds no name itself.
+    match line[cut..].rsplit_once(": ") {
+        Some((_, cause)) if cut < line.len() && !cause.is_empty() && !cause.contains(['/', '\\', '"', '\'', '«', '“']) => format!("{kept} …: {cause}"),
+        _ => kept.to_string(),
+    }
 }
 
 /// Text for a crash report sent by itself with the user's name taken out of paths: the home folder becomes "~", and
@@ -773,6 +789,11 @@ mod tests {
         assert_eq!(super::without_user("/var/u/sam/a and /var/u/samuel", Some("/var/u/sam")), "~/a and /var/u/samuel");
         // Crash reports keep the kind of event, not names or paths.
         assert_eq!(super::without_names("12:00:01 clip played: layer \"Rings\" \u{2190} /Volumes/WD/a.mov"), "12:00:01 clip played: layer");
+        // A failed update keeps its words and its cause, not the path (report 2026-12-08: "Couldn" was all that came).
+        assert_eq!(
+            super::without_names("08:43:44 update: not installed: Couldn't replace /Applications/Phosphor.app: Permission denied (os error 13)"),
+            "08:43:44 update: not installed: Couldn't replace …: Permission denied (os error 13)"
+        );
         // A GPU error keeps its cause; its label (could be a clip's name) doesn't go out.
         assert_eq!(
             super::without_names("14:58:26 skipped a GPU error: Validation Error Caused by: In Device::create_texture, label = 'Rings.mov' Dimension X value 16384 exceeds the limit of 8192"),

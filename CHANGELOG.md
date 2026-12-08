@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.48 (2026-12-08)
+
+- Mac: updates now install when Phosphor was opened straight from the downloaded disk image or from Downloads. Before, macOS kept that copy read-only and the update failed. The new version now goes into Applications.
+- Problem reports now say why an update didn't install.
+
 ## 0.5.47 (2026-12-06)
 
 - Problem reports show when each crash happened, only include what's new since the last report, and show a crash

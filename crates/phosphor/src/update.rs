@@ -528,22 +528,79 @@ fn install_mac(unpacked: &std::path::Path) -> Result<(PathBuf, bool), String> {
     if !new_app.join("Contents/MacOS/phosphor").exists() {
         return Err("The downloaded app is incomplete".into());
     }
-    let Some(dest) = current_bundle() else {
+    let Some(running) = current_bundle() else {
         return Ok((new_app, false));
     };
-    same_signer(&dest, &new_app)?;
+    same_signer(&running, &new_app)?;
+    // Phosphor opened straight from the disk image or from Downloads runs from a read-only copy macOS makes ("App
+    // Translocation"): it can't be replaced there, and before, every such update failed with "Couldn't replace …"
+    // (problem reports from 0.5.20 to 0.5.33 stuck on old versions, 2026-12-08). Those copies, and any we can't
+    // replace in place, get the new version in Applications instead; the relaunch opens it from there.
+    let mut tried = None;
+    if !runs_from_a_copy(&running) {
+        match replace_app(&running, &new_app) {
+            Ok(()) => return Ok((running, true)),
+            Err(e) => tried = Some(e),
+        }
+    }
+    for dest in applications_folders() {
+        if dest.exists() && same_signer(&dest, &new_app).is_err() {
+            continue;
+        }
+        if replace_app(&dest, &new_app).is_ok() {
+            log::info!("update: installed in {} ({})", dest.parent().map_or(String::new(), |d| d.display().to_string()), tried.as_deref().unwrap_or("Phosphor ran from a read-only copy"));
+            return Ok((dest, true));
+        }
+    }
+    Err(tried.unwrap_or_else(|| "Couldn't install in Applications: drag Phosphor from the download into Applications".into()))
+}
+
+/// Running from where macOS put it to keep a downloaded app apart (App Translocation), or from a disk image.
+fn runs_from_a_copy(bundle: &std::path::Path) -> bool {
+    let path = bundle.to_string_lossy();
+    path.contains("/AppTranslocation/") || (path.starts_with("/Volumes/") && !writable_folder(bundle.parent()))
+}
+
+fn writable_folder(dir: Option<&std::path::Path>) -> bool {
+    dir.is_some_and(|d| {
+        let probe = d.join(format!(".phosphor-write-test-{}", std::process::id()));
+        let ok = std::fs::write(&probe, b"").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        ok
+    })
+}
+
+/// Where an app goes when it can't stay where it ran: Applications, else the user's own Applications.
+fn applications_folders() -> Vec<PathBuf> {
+    let mut out = vec![PathBuf::from("/Applications/Phosphor.app")];
+    if let Some(home) = std::env::var_os("HOME") {
+        out.push(PathBuf::from(home).join("Applications/Phosphor.app"));
+    }
+    out
+}
+
+/// Put `new_app` at `dest` (an existing app there moves aside first and comes back if the copy fails).
+fn replace_app(dest: &std::path::Path, new_app: &std::path::Path) -> Result<(), String> {
+    if let Some(dir) = dest.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
     let old = dest.with_extension("old.app");
     let _ = std::fs::remove_dir_all(&old);
-    std::fs::rename(&dest, &old).map_err(|e| format!("Couldn't replace {}: {e}", dest.display()))?;
-    let copied = crate::os::command("ditto").arg(&new_app).arg(&dest).output().map_err(|e| e.to_string())?;
+    let had = dest.exists();
+    if had {
+        std::fs::rename(dest, &old).map_err(|e| format!("Couldn't replace {}: {e}", dest.display()))?;
+    }
+    let copied = crate::os::command("ditto").arg(new_app).arg(dest).output().map_err(|e| e.to_string())?;
     if !copied.status.success() {
-        let _ = std::fs::remove_dir_all(&dest);
-        let _ = std::fs::rename(&old, &dest);
+        let _ = std::fs::remove_dir_all(dest);
+        if had {
+            let _ = std::fs::rename(&old, dest);
+        }
         return Err(format!("Install failed: {}", String::from_utf8_lossy(&copied.stderr).trim()));
     }
-    let _ = crate::os::command("xattr").args(["-dr", "com.apple.quarantine"]).arg(&dest).output();
+    let _ = crate::os::command("xattr").args(["-dr", "com.apple.quarantine"]).arg(dest).output();
     let _ = std::fs::remove_dir_all(&old);
-    Ok((dest, true))
+    Ok(())
 }
 
 /// Mac: the download must be signed, unbroken, and from the same developer team as the app that's running, or it is
@@ -844,6 +901,28 @@ pub fn update_window(ctx: &egui::Context, up: &mut Updater) {
 
 #[cfg(test)]
 mod tests {
+
+    /// An app opened from Downloads or a disk image runs from a read-only copy: the update goes to Applications.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_copy_macos_made_is_never_replaced_in_place() {
+        use std::path::Path;
+        assert!(super::runs_from_a_copy(Path::new("/private/var/folders/qq/x/T/AppTranslocation/4F50/d/Phosphor.app")));
+        assert!(!super::runs_from_a_copy(Path::new("/Applications/Phosphor.app")));
+        assert!(super::runs_from_a_copy(Path::new("/Volumes/NoSuchDiskImage-phosphor-test/Phosphor.app")));
+        // replace_app puts the new app where there was none, and over an old one.
+        let dir = std::env::temp_dir().join(format!("phosphor-replace-{}", std::process::id()));
+        let (new_app, dest) = (dir.join("new/Phosphor.app"), dir.join("Apps/Phosphor.app"));
+        std::fs::create_dir_all(new_app.join("Contents")).unwrap();
+        std::fs::write(new_app.join("Contents/v"), "2").unwrap();
+        super::replace_app(&dest, &new_app).unwrap();
+        assert_eq!(std::fs::read_to_string(dest.join("Contents/v")).unwrap(), "2");
+        std::fs::write(new_app.join("Contents/v"), "3").unwrap();
+        super::replace_app(&dest, &new_app).unwrap();
+        assert_eq!(std::fs::read_to_string(dest.join("Contents/v")).unwrap(), "3");
+        assert!(!dest.with_extension("old.app").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use super::*;
 
     /// Builds from a branch other than main say so in Info.plist; release builds don't.
