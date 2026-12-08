@@ -4,6 +4,10 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.49 (2026-12-08)
+- Signed in with Pro or a founding membership: no more Donate button or Donate menu item. Thank you for supporting Phosphor.
+- Every language (Español, Deutsch, Français, Italiano, Português, 日本語, 简体中文, 한국어, Nederlands, Polski, Türkçe) now covers all of the app, including the newest windows and messages.
+
 ## 0.5.48 (2026-12-08)
 
 - Mac: updates now install when Phosphor was opened straight from the downloaded disk image or from Downloads. Before, macOS kept that copy read-only and the update failed. The new version now goes into Applications.
