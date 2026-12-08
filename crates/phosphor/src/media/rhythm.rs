@@ -166,10 +166,13 @@ fn motion(path: &str, max_secs: f32) -> Result<(Vec<f32>, f32, f32), String> {
     Ok((series, fps, duration))
 }
 
+/// What `analyze` says when a movie simply has no beat (news for the user, not a failure).
+pub const NO_RHYTHM: &str = "no steady rhythm in the motion";
+
 /// Scans a movie (the first `max_secs`) for its visual beat.
 pub fn analyze(path: &str, max_secs: f32) -> Result<Rhythm, String> {
     let (series, fps, duration) = motion(path, max_secs)?;
-    rhythm_of(&series, fps, duration).ok_or_else(|| "no steady rhythm in the motion".to_string())
+    rhythm_of(&series, fps, duration).ok_or_else(|| NO_RHYTHM.to_string())
 }
 
 /// Finds the strongest regular pulse in a motion series: 50–200 BPM, preferring 70–160.

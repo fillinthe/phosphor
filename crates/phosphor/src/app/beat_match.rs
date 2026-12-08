@@ -81,6 +81,10 @@ impl State {
             }
             match r {
                 Ok(r) => self.apply_rhythm(&path, target, &r),
+                // A movie with no beat is news, not something to report (a report came in 2026-12-08).
+                Err(e) if e == crate::media::rhythm::NO_RHYTHM => {
+                    self.notice = Some("No steady visual beat in this clip: left as it was".into());
+                }
                 Err(e) => self.notice = Some(crate::ui::notice::failure(format!("Match the beat: {e}"))),
             }
         }

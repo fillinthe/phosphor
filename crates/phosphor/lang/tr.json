@@ -2713,6 +2713,7 @@
 "No sound output to listen to": "Dinlenecek ses çıkışı yok",
 "No source": "Kaynak yok",
 "No steady visual beat in this clip ({0}% steady): left as it was": "Bu klipte kararlı bir görsel vuruş yok (%{0} kararlı): olduğu gibi bırakıldı",
+"No steady visual beat in this clip: left as it was": "Bu klipte düzenli bir görsel ritim yok: olduğu gibi bırakıldı",
 "No surfaces yet. Add one, then drag its corners.": "Henüz yüzey yok. Bir tane ekleyin, sonra köşelerini sürükleyin.",
 "No texture": "Doku yok",
 "No timecode": "Zaman kodu yok",

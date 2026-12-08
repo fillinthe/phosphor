@@ -2713,6 +2713,7 @@
 "No sound output to listen to": "들을 수 있는 소리 출력이 없습니다",
 "No source": "소스 없음",
 "No steady visual beat in this clip ({0}% steady): left as it was": "이 클립에는 일정한 비주얼 비트가 없습니다 ({0}% 일정): 그대로 두었습니다",
+"No steady visual beat in this clip: left as it was": "이 클립에는 일정한 시각적 비트가 없습니다: 그대로 두었습니다",
 "No surfaces yet. Add one, then drag its corners.": "아직 서피스가 없습니다. 하나 추가한 뒤 모서리를 드래그하세요.",
 "No texture": "텍스처 없음",
 "No timecode": "타임코드 없음",

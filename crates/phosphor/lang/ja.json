@@ -2713,6 +2713,7 @@
 "No sound output to listen to": "聞くためのサウンド出力がありません",
 "No source": "ソースなし",
 "No steady visual beat in this clip ({0}% steady): left as it was": "このクリップには安定した映像のビートがありません({0}%の安定度): そのままにしました",
+"No steady visual beat in this clip: left as it was": "このクリップには安定した視覚的なビートがありません：そのままにしました",
 "No surfaces yet. Add one, then drag its corners.": "サーフェスはまだありません。追加して、角をドラッグしてください。",
 "No texture": "テクスチャーなし",
 "No timecode": "タイムコードなし",

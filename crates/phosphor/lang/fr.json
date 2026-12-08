@@ -2713,6 +2713,7 @@
 "No sound output to listen to": "Aucune sortie sonore à écouter",
 "No source": "Aucune source",
 "No steady visual beat in this clip ({0}% steady): left as it was": "Pas de tempo visuel stable dans ce clip ({0} % de stabilité) : laissé tel quel",
+"No steady visual beat in this clip: left as it was": "Pas de rythme visuel régulier dans ce clip : laissé tel quel",
 "No surfaces yet. Add one, then drag its corners.": "Pas encore de surfaces. Ajoutez-en une, puis glissez ses coins.",
 "No texture": "Aucune texture",
 "No timecode": "Pas de timecode",

@@ -2713,6 +2713,7 @@
 "No sound output to listen to": "没有可用来监听的声音输出",
 "No source": "无来源",
 "No steady visual beat in this clip ({0}% steady): left as it was": "此片段没有稳定的视觉节拍(稳定度 {0}%):保持原样",
+"No steady visual beat in this clip: left as it was": "此片段中没有稳定的视觉节拍：保持原样",
 "No surfaces yet. Add one, then drag its corners.": "还没有表面。添加一个,然后拖动其边角。",
 "No texture": "无纹理",
 "No timecode": "无时间码",
