@@ -373,10 +373,18 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         // See: https://github.com/emilk/egui/issues/7776
         if !invisible_window_ids.is_empty() {
             let next_paint = Instant::now() + INVISIBLE_WINDOW_REPAINT_INTERVAL;
+            // PHOSPHOR PATCH: a repaint the app asked for during that pass stays booked. Its
+            // `RequestRepaint` event can arrive after the next direct paint and be dropped as
+            // outdated, and then nothing ever woke a minimized window again (Windows, 2 ms
+            // interval: the show stopped as soon as the control window was minimized).
+            let wants = self.winit_app.egui_ctx().is_some_and(|c| c.has_requested_repaint_for(&egui::ViewportId::ROOT));
             for window_id in &invisible_window_ids {
-                self.windows_next_repaint_times
-                    .entry(*window_id)
-                    .and_modify(|t| *t = (*t).min(next_paint));
+                let entry = self.windows_next_repaint_times.entry(*window_id);
+                if wants {
+                    entry.and_modify(|t| *t = (*t).min(next_paint)).or_insert(next_paint);
+                } else {
+                    entry.and_modify(|t| *t = (*t).min(next_paint));
+                }
             }
         }
 
