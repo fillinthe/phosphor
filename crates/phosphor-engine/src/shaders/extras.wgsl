@@ -31,7 +31,8 @@ fn fx_prism(in: VOut) -> @location(0) vec4f {
         sum = sum + textureSampleLevel(tex0, samp_mirror, c + r / vec2f(aspect(), 1.0), 0.0).rgb * hue;
         weight = weight + hue;
     }
-    return vec4f(sum / max(weight, vec3f(0.001)), src(in.uv).a);
+    // One sampler for tex0 in the whole shader: OpenGL and Windows' basic driver refuse a picture read two ways.
+    return vec4f(sum / max(weight, vec3f(0.001)), textureSampleLevel(tex0, samp_mirror, in.uv, 0.0).a);
 }
 
 // Contours: glowing height lines drawn through the picture's brightness. P(0) lines, P(1) width, P(2) drift,

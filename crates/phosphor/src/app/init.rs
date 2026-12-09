@@ -141,9 +141,11 @@ impl PhosphorApp {
 
         let comp_bpm = comp.bpm;
         let render_state = cc.wgpu_render_state.clone();
-        let engine = render_state.as_ref().map(|rs| Engine::new(rs.device.clone(), rs.queue.clone()));
+        // The guard first: the engine builds its shaders as it's made, and a shader one driver refuses (Windows'
+        // basic driver, report 2026-12-09) must be logged and skipped, not end the program.
         #[cfg(not(target_arch = "wasm32"))]
         let gpu_guard = render_state.as_ref().map(|rs| crate::gpu_guard::GpuGuard::install(&rs.device));
+        let engine = render_state.as_ref().map(|rs| Engine::new(rs.device.clone(), rs.queue.clone()));
         #[cfg(not(target_arch = "wasm32"))]
         #[cfg(target_os = "macos")]
         crate::media::video::set_zero_copy(engine.is_some() && std::env::var_os("PHOSPHOR_COPY_VIDEO").is_none());
