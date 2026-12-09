@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.53 (2026-12-09)
+- Mac, full screen: the area tabs and top-bar buttons always take clicks. When the pointer touched the top of the screen, macOS's title bar slid down over them and took every click; the top bar now moves below it while it's there.
+- Windows: with the Phosphor window minimized, the show and its output windows keep their full frame rate (they dropped to about 9 fps).
+- The Projects window opens in the middle of the screen.
+- Windows: when Windows itself closes Phosphor (shutting down, restarting or signing out), the problem report says so instead of looking like a crash.
+
 ## 0.5.52 (2026-12-09)
 - Mac: streaming out over SRT works (Stream › SRT), and so do srt:// addresses as live layer inputs.
 - Output › GPU now lists each way a graphics card can draw (DirectX 12, Vulkan, OpenGL on Windows), so an older card that stalls on one can be switched to another.
