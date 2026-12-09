@@ -3,7 +3,7 @@
 # shared libraries and the ffmpeg command, for macOS 14 and later (Homebrew's are built for the macOS they were
 # compiled on, so a bundle made from them won't open on older Macs).
 # Only what Phosphor uses: FFmpeg's own decoders, VideoToolbox / AudioToolbox, AVFoundation capture, dav1d (AV1),
-# libvpx decoders (WebM with alpha), OpenSSL (RTMPS, and WHIP / WebRTC). Output: vendor/ffmpeg (ignored by git); scripts/bundle-mac.sh uses it when present.
+# libvpx decoders (WebM with alpha), OpenSSL (RTMPS, and WHIP / WebRTC), libsrt (SRT streams out and in). Output: vendor/ffmpeg (ignored by git); scripts/bundle-mac.sh uses it when present.
 #   scripts/build-ffmpeg-mac.sh        (about 5 minutes)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,7 @@ FFMPEG_VER=9.1
 DAV1D_VER=1.5.1
 VPX_VER=1.15.2
 OPENSSL_VER=3.5.4
+SRT_VER=1.5.4
 PREFIX=$ROOT/vendor/ffmpeg
 WORK=$ROOT/target/ffmpeg-build
 export MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS
@@ -71,6 +72,20 @@ if [[ ! -f "$SSL/lib/libssl.a" ]]; then
   )
 fi
 
+# libsrt (Haivision): Stream › SRT and srt:// live inputs. Shared, encrypted with the static OpenSSL above.
+[[ -f srt-$SRT_VER.tar.gz ]] || curl -sSL -o srt-$SRT_VER.tar.gz "https://github.com/Haivision/srt/archive/refs/tags/v$SRT_VER.tar.gz"
+rm -rf srt-$SRT_VER && tar xf srt-$SRT_VER.tar.gz
+(
+  cd srt-$SRT_VER
+  PKG_CONFIG_PATH="$SSL/lib/pkgconfig" cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_MACOS -DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_INSTALL_NAME_DIR=@rpath \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_PREFIX_PATH="$SSL" -DCMAKE_FIND_FRAMEWORK=NEVER \
+    -DENABLE_SHARED=ON -DENABLE_STATIC=OFF -DENABLE_APPS=OFF -DENABLE_TESTING=OFF -DENABLE_UNITTESTS=OFF \
+    -DUSE_ENCLIB=openssl -DUSE_OPENSSL_PC=OFF -DOPENSSL_ROOT_DIR="$SSL" -DOPENSSL_USE_STATIC_LIBS=ON >/dev/null
+  cmake --build build -j"$JOBS" >/dev/null
+  cmake --install build >/dev/null
+)
+
 [[ -f ffmpeg-$FFMPEG_VER.tar.xz ]] || curl -sSLO "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz"
 rm -rf ffmpeg-$FFMPEG_VER && tar xf ffmpeg-$FFMPEG_VER.tar.xz
 (
@@ -79,7 +94,7 @@ rm -rf ffmpeg-$FFMPEG_VER && tar xf ffmpeg-$FFMPEG_VER.tar.xz
     --enable-shared --disable-static --enable-gpl --enable-version3 \
     --disable-doc --disable-ffplay --disable-ffprobe --disable-debug \
     --disable-autodetect --enable-videotoolbox --enable-audiotoolbox --enable-openssl --enable-avfoundation \
-    --enable-zlib --enable-bzlib --enable-libdav1d --enable-libvpx \
+    --enable-zlib --enable-bzlib --enable-libdav1d --enable-libvpx --enable-libsrt \
     --extra-cflags="-mmacosx-version-min=$MIN_MACOS" --extra-ldflags="-mmacosx-version-min=$MIN_MACOS -Wl,-rpath,$PREFIX/lib" \
     --install-name-dir='@rpath' >/dev/null
   make -j"$JOBS" >/dev/null
