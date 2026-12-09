@@ -17,10 +17,12 @@ pub enum TriggerMode {
     Flash,
     /// Plays while held, then stops the layer.
     Piano,
+    /// Every press plays it from the start, also while it's playing (a drum pad; question 2026-12-09).
+    Retrigger,
 }
 
 impl TriggerMode {
-    pub const ALL: [TriggerMode; 4] = [TriggerMode::Normal, TriggerMode::Toggle, TriggerMode::Flash, TriggerMode::Piano];
+    pub const ALL: [TriggerMode; 5] = [TriggerMode::Normal, TriggerMode::Toggle, TriggerMode::Flash, TriggerMode::Piano, TriggerMode::Retrigger];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -28,6 +30,7 @@ impl TriggerMode {
             TriggerMode::Toggle => "Toggle",
             TriggerMode::Flash => "Flash (while held, then back)",
             TriggerMode::Piano => "Piano (while held, then stop)",
+            TriggerMode::Retrigger => "Retrigger (each press from the start)",
         }
     }
 }
@@ -279,6 +282,21 @@ mod tests {
         assert_eq!(l.autopilot_next(0.5), None);
         l.stop(1.0, 0.0);
         assert!(l.active_slot().is_none() && matches!(l.source, SourceSpec::None));
+    }
+
+    /// A Retrigger clip pressed again keeps playing (the app puts its movie back at the start point).
+    #[test]
+    fn retrigger_keeps_playing_and_starts_at_the_in_point() {
+        let mut l = layer_with(2);
+        l.clips[2].trigger = TriggerMode::Retrigger;
+        l.press_clip(2, 0.0, 0.0);
+        l.press_clip(2, 1.0, 0.0);
+        assert_eq!(l.active_slot(), Some(2));
+        assert!(l.playing);
+        l.loop_in = 0.25;
+        assert!((l.start_point(8.0, 120.0) - 2.0).abs() < 1e-9);
+        l.direction = crate::PlayDirection::Reverse;
+        assert!((l.start_point(8.0, 120.0) - 7.95).abs() < 1e-9);
     }
 
     #[test]

@@ -409,6 +409,7 @@ pub(crate) fn clip_cells(ui: &mut egui::Ui, grid: &Grid, cx: &mut CellCtx, layer
                     TriggerMode::Toggle => Some("T"),
                     TriggerMode::Flash => Some("F"),
                     TriggerMode::Piano => Some("P"),
+                    TriggerMode::Retrigger => Some("R"),
                 };
                 // S = keeps its own speed, loop and direction; wand = has its own effects.
                 let own = if k.own.is_some() { "S" } else { "" };

@@ -510,6 +510,12 @@ impl LayerState {
         Some((lo.min(duration - 0.05).max(0.0), hi.max(lo + 0.05)))
     }
 
+    /// Where a movie of `duration` starts playing: the in point, or the out point when it plays backwards.
+    pub fn start_point(&self, duration: f64, bpm: f32) -> f64 {
+        let (lo, hi) = self.loop_range(duration, bpm).unwrap_or((0.0, duration));
+        if self.direction == crate::PlayDirection::Reverse { (hi - 0.05).max(lo) } else { lo }
+    }
+
     /// Starts a `secs`-long transition from the current source (0 = cut).
     pub fn start_transition(&mut self, now: f32, secs: f32) {
         if secs > 0.01 && self.source != SourceSpec::None {

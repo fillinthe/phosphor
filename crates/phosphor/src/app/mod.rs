@@ -1164,9 +1164,27 @@ impl State {
     fn fire(&mut self, t: Trigger, now: f32) {
         self.log_trigger(&t);
         match t {
-            Trigger::Clip { layer, slot } => self.comp.press_clip(layer, slot, now),
+            Trigger::Clip { layer, slot } => {
+                // A Retrigger clip pressed while it plays goes back to its start (the model leaves a playing clip be).
+                let again = self.comp.layer(layer).is_some_and(|l| {
+                    l.clips.get(slot).is_some_and(|c| !c.is_empty() && c.trigger == phosphor_engine::TriggerMode::Retrigger && l.active_clip == Some(c.id))
+                });
+                self.comp.press_clip(layer, slot, now);
+                if again {
+                    self.restart_movie(layer);
+                }
+            }
             Trigger::Column(col) => self.comp.trigger_column(col, now),
             Trigger::Source { layer, source, values, name } => self.comp.set_layer_source(layer, source, values, name, now),
+        }
+    }
+
+    /// Puts a layer's movie back at its start point (in point, or out point playing backwards).
+    fn restart_movie(&mut self, layer: u64) {
+        let position = self.core.lock().media.position(layer);
+        if let (Some((_, dur)), Some(l)) = (position, self.comp.layer(layer)) {
+            let t = l.start_point(dur, self.comp.bpm);
+            self.core.lock().media.seek(layer, t);
         }
     }
 
