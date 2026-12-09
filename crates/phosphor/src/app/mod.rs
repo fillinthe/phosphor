@@ -1495,6 +1495,15 @@ impl eframe::App for PhosphorApp {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new("bench_file_window"), step + 1));
             }
         }
+        // PHOSPHOR_BENCH_MINIMIZE=secs: the control window minimized then (the show must keep its rate).
+        if let Some(at) = std::env::var("PHOSPHOR_BENCH_MINIMIZE").ok().and_then(|s| s.parse::<f64>().ok())
+            && ctx.input(|i| i.time) >= at
+            && !ctx.data(|d| d.get_temp::<bool>(egui::Id::new("bench_minimized")).unwrap_or(false))
+        {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("bench_minimized"), true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            println!("MINIMIZED at {at:.1} s");
+        }
         bench_drag(run, ctx, raw);
         // `--clicks`: the next one whose time has come (one a frame).
         if let Some((at, when)) = run.cfg.clicks.first().cloned()

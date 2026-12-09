@@ -24,10 +24,11 @@ use crate::{
 /// so we throttle their repaints to avoid busy-looping while still
 /// processing viewport commands like `Visible(true)`.
 /// See <https://github.com/emilk/egui/issues/7776>.
-// PHOSPHOR PATCH: on macOS a hidden (minimized/occluded) control window must keep driving the
-// show's outputs at full rate through `App::logic`, so don't throttle it to 10 fps there.
-// Keep this when upgrading eframe (see the project instructions).
-const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 2 } else { 100 });
+// PHOSPHOR PATCH: a hidden (minimized/occluded) control window must keep driving the show's
+// outputs at full rate through `App::logic` (which paces itself), so don't throttle it to 10 fps.
+// Windows too: a minimized control window left the output window on a projector at 9 fps
+// (report #295, 2026-12-09). Keep this when upgrading eframe (see the project instructions).
+const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(2);
 
 // ----------------------------------------------------------------------------
 fn create_event_loop(native_options: &mut epi::NativeOptions) -> Result<EventLoop<UserEvent>> {

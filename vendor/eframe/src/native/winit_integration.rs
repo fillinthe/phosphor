@@ -40,9 +40,9 @@ pub fn is_invisible_or_minimized(window: &Window) -> bool {
 pub fn sleep_if_invisible_or_minimized(window: Option<&Window>) {
     if window.is_some_and(is_invisible_or_minimized) {
         profiling::scope!("minimized_sleep");
-        // PHOSPHOR PATCH: short sleep on macOS so a hidden window can pace the show at 60 fps
-        // (the app paces itself); 10 ms elsewhere as upstream.
-        std::thread::sleep(core::time::Duration::from_millis(if cfg!(target_os = "macos") { 2 } else { 10 }));
+        // PHOSPHOR PATCH: a short sleep so a hidden window can pace the show at 60 fps (the app
+        // paces itself), on Windows as well as macOS (report #295: 10 ms + 100 ms = 9 fps).
+        std::thread::sleep(core::time::Duration::from_millis(2));
     }
 }
 
