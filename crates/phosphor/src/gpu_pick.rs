@@ -91,12 +91,16 @@ pub fn selector() -> Option<eframe::egui_wgpu::NativeAdapterSelectorMethod> {
         return None;
     }
     Some(std::sync::Arc::new(move |adapters: &[eframe::wgpu::Adapter], _surface: Option<&eframe::wgpu::Surface<'_>>| {
-        pick(adapters, wanted.as_deref(), |a| {
+        let chosen = pick(adapters, wanted.as_deref(), |a| {
             let i = a.get_info();
             (i.name, i.device_type, i.backend)
         })
-        .cloned()
-        .ok_or_else(|| "no graphics card found".to_string())
+        .cloned();
+        // In the log, so a report says which ways in a computer offered and which one was taken.
+        let all: Vec<String> = adapters.iter().map(|a| { let i = a.get_info(); label(&i.name, i.backend) }).collect();
+        let used = chosen.as_ref().map(|a| { let i = a.get_info(); label(&i.name, i.backend) });
+        log::info!("graphics cards: {} · asked for {} · using {}", all.join(", "), wanted.as_deref().unwrap_or("automatic"), used.as_deref().unwrap_or("none"));
+        chosen.ok_or_else(|| "no graphics card found".to_string())
     }))
 }
 
