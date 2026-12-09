@@ -20,9 +20,9 @@ if [ "${ALLOW_FAILED_BUILDS:-}" != 1 ]; then
   for w in windows.yml linux.yml mac-intel.yml; do
     waited=0
     until [ -n "$(bash scripts/ci-run.sh "$w" --success)" ]; do
-      RUN=$(bash scripts/ci-run.sh "$w")
+      RUN=$(bash scripts/ci-run.sh "$w" || true)  # (a network hiccup: look again next minute, not end silently)
       STATE=""
-      [ -n "$RUN" ] && STATE=$(gh run view "$RUN" -R fillinthe/phosphor --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null)
+      [ -n "$RUN" ] && STATE=$(gh run view "$RUN" -R fillinthe/phosphor --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null || true)
       case "$STATE" in
         # (It finished well between the two looks: the next turn of the loop sees it.)
         "completed success") continue ;;
