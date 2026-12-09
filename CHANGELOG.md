@@ -4,6 +4,10 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.51 (2026-12-09)
+- Clips have a new trigger mode, Retrigger: every press plays the clip from its start, also while it's playing, like a drum pad.
+- Windows: Phosphor no longer closes at start on computers using Windows' basic display driver.
+
 ## 0.5.50 (2026-12-08)
 - Match the beat on a movie with no steady beat now just says so, without offering to report a problem.
 - Windows: when Phosphor ends unexpectedly, its log now says how (closed by another program, out of memory and so on), so these reports can be tracked down.
