@@ -126,6 +126,7 @@ impl PhosphorApp {
     /// Top bar while locked: just what a show needs.
     pub(crate) fn locked_top_bar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("top_bar").show(ui, |ui| {
+            self.clear_title_bar(ui);
             crate::ui::bar_row(ui, |ui| {
                 ui.label(crate::theme::logo(13.5));
                 ui.label(egui::RichText::new(format!("{} Locked", icon::LOCK)).color(crate::theme::accent()));

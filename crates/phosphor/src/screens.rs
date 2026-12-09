@@ -145,6 +145,19 @@ mod tests {
         assert_eq!(find_screen(&all, "EPSON #2").map(|d| d.id), Some(7));
         assert_eq!(find_screen(&all, "Gone"), None);
     }
+
+    /// A full-screen window on a 1920 x 1080 display, AppKit's way up (measured on a Mac mini, macOS 27).
+    #[test]
+    fn a_title_bar_down_over_a_full_screen_window_is_measured() {
+        // Menu bar always shown: the window starts under it (top at 1050), the title bar 32 points below that.
+        assert_eq!(cover_depth([0.0, 0.0, 1920.0, 1050.0], [0.0, 1018.0, 1920.0, 32.0]), 32.0);
+        // Menu bar hidden until the pointer reaches the top: the window fills the display and both come down over
+        // it, the menu bar (24) and then the title bar.
+        assert_eq!(cover_depth([0.0, 0.0, 1920.0, 1080.0], [0.0, 1024.0, 1920.0, 32.0]), 56.0);
+        // Up out of sight, or over a window on the display beside it: nothing covered.
+        assert_eq!(cover_depth([0.0, 0.0, 1920.0, 1080.0], [0.0, 1080.0, 1920.0, 32.0]), 0.0);
+        assert_eq!(cover_depth([0.0, 0.0, 1920.0, 1080.0], [1920.0, 1024.0, 1440.0, 32.0]), 0.0);
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -466,35 +479,42 @@ pub fn file_windows(_cancel: bool) -> String {
 #[cfg(target_os = "macos")]
 pub fn cover_window(_ctx: &egui::Context, title: &str, cover: Option<&Display>) -> bool {
     use objc2::msg_send;
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::{NSArray, NSString};
     // NSMainMenuWindowLevel (24) + 1, so the menu bar and Dock stay underneath.
     const COVER_LEVEL: isize = 25;
     // canJoinAllSpaces | stationary | ignoresCycle | fullScreenAuxiliary
     const COVER_BEHAVIOR: usize = 1 | 16 | 64 | 256;
-    let Some(app_class) = AnyClass::get(c"NSApplication") else { return false };
-    // SAFETY: AppKit calls on the main thread (the UI thread), on NSApp's own windows.
+    let Some(w) = window_titled(title) else { return false };
+    let on = cover.is_some();
+    // SAFETY: AppKit calls on the main thread (the UI thread), on one of NSApp's own windows.
     unsafe {
-        let app: Option<Retained<AnyObject>> = msg_send![app_class, sharedApplication];
-        let Some(app) = app else { return false };
-        let windows: Option<Retained<NSArray<AnyObject>>> = msg_send![&*app, windows];
-        for w in windows.iter().flat_map(|a| a.iter()) {
-            let t: Option<Retained<NSString>> = msg_send![&*w, title];
-            if t.is_some_and(|t| t.to_string() == title) {
-                let on = cover.is_some();
-                let _: () = msg_send![&*w, setLevel: if on { COVER_LEVEL } else { 0isize }];
-                let _: () = msg_send![&*w, setCollectionBehavior: if on { COVER_BEHAVIOR } else { 0usize }];
-                let _: () = msg_send![&*w, setHasShadow: !on];
-                if let Some(d) = cover {
-                    // Exactly the display, set directly so nothing nudges it below the menu bar.
-                    let _: () = msg_send![&*w, setFrame: appkit_frame(d), display: true];
-                }
-                return true;
-            }
+        let _: () = msg_send![&*w, setLevel: if on { COVER_LEVEL } else { 0isize }];
+        let _: () = msg_send![&*w, setCollectionBehavior: if on { COVER_BEHAVIOR } else { 0usize }];
+        let _: () = msg_send![&*w, setHasShadow: !on];
+        if let Some(d) = cover {
+            // Exactly the display, set directly so nothing nudges it below the menu bar.
+            let _: () = msg_send![&*w, setFrame: appkit_frame(d), display: true];
         }
     }
-    false
+    true
+}
+
+/// The app's window titled `title` (an NSWindow), if there is one.
+#[cfg(target_os = "macos")]
+fn window_titled(title: &str) -> Option<objc2::rc::Retained<objc2::runtime::AnyObject>> {
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::{NSArray, NSString};
+    let app_class = AnyClass::get(c"NSApplication")?;
+    // SAFETY: AppKit reads on the main thread (the UI thread), on NSApp's own windows.
+    unsafe {
+        let app: Option<Retained<AnyObject>> = msg_send![app_class, sharedApplication];
+        let windows: Option<Retained<NSArray<AnyObject>>> = msg_send![&*app?, windows];
+        windows?.iter().find(|w| {
+            let t: Option<Retained<NSString>> = msg_send![&**w, title];
+            t.is_some_and(|t| t.to_string() == title)
+        })
+    }
 }
 
 /// A display's whole area in AppKit coordinates (bottom-left origin, the main display's height as the reference).
@@ -512,32 +532,66 @@ fn appkit_frame(d: &Display) -> objc2_foundation::NSRect {
 /// desktop above it (report 2026-11-26: slices out of place, then back again later). None = window not found.
 #[cfg(target_os = "macos")]
 pub fn covers(title: &str, d: &Display) -> Option<bool> {
-    use objc2::msg_send;
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::{NSArray, NSString};
     let want = appkit_frame(d);
-    let app_class = AnyClass::get(c"NSApplication")?;
-    // SAFETY: AppKit reads on the main thread (the UI thread), on NSApp's own windows.
-    unsafe {
-        let app: Option<Retained<AnyObject>> = msg_send![app_class, sharedApplication];
-        let windows: Option<Retained<NSArray<AnyObject>>> = msg_send![&*app?, windows];
-        for w in windows.iter().flat_map(|a| a.iter()) {
-            let t: Option<Retained<NSString>> = msg_send![&*w, title];
-            if t.is_some_and(|t| t.to_string() == title) {
-                let f: objc2_foundation::NSRect = msg_send![&*w, frame];
-                let near = |a: f64, b: f64| (a - b).abs() < 1.0;
-                return Some(near(f.origin.x, want.origin.x) && near(f.origin.y, want.origin.y) && near(f.size.width, want.size.width) && near(f.size.height, want.size.height));
-            }
-        }
-    }
-    None
+    let w = window_titled(title)?;
+    // SAFETY: a plain read on the main thread (the UI thread), on one of NSApp's own windows.
+    let f: objc2_foundation::NSRect = unsafe { objc2::msg_send![&*w, frame] };
+    let near = |a: f64, b: f64| (a - b).abs() < 1.0;
+    Some(near(f.origin.x, want.origin.x) && near(f.origin.y, want.origin.y) && near(f.size.width, want.size.width) && near(f.size.height, want.size.height))
 }
 
 /// Elsewhere a covered window stays where it was put.
 #[cfg(not(target_os = "macos"))]
 pub fn covers(_title: &str, _d: &Display) -> Option<bool> {
     Some(true)
+}
+
+/// macOS full screen: how much of the top of the window titled `title` (in AppKit points) is under its title bar
+/// while that's down. In full screen the title bar slides down with the menu bar when the pointer reaches the top
+/// edge, and stays down while the pointer is within ~40 points below it. It takes every click in that band (AppKit
+/// logs "Window move completed without beginning"), so the top bar's area tabs and buttons looked dead (report 2026-12-09: Show / Control
+/// / Designer did nothing, Cmd+1 to 4 still worked). 0 while it's up, outside full screen, or not found.
+#[cfg(target_os = "macos")]
+pub fn title_bar_cover(title: &str) -> f32 {
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSRect;
+    let Some(w) = window_titled(title) else { return 0.0 };
+    // SAFETY: AppKit reads on the main thread (the UI thread): the window's close button and the window it's in.
+    unsafe {
+        // NSWindowCloseButton = 0. In full screen the buttons move into a window of their own (the title bar that
+        // slides down); otherwise they're in this one and nothing covers it.
+        let button: Option<Retained<AnyObject>> = msg_send![&*w, standardWindowButton: 0usize];
+        let Some(button) = button else { return 0.0 };
+        let bar: Option<Retained<AnyObject>> = msg_send![&*button, window];
+        let Some(bar) = bar.filter(|b| !std::ptr::eq(&**b, &*w)) else { return 0.0 };
+        let visible: bool = msg_send![&*bar, isVisible];
+        let alpha: f64 = msg_send![&*bar, alphaValue];
+        if !visible || alpha < 0.01 {
+            return 0.0;
+        }
+        let (win, cover): (NSRect, NSRect) = (msg_send![&*w, frame], msg_send![&*bar, frame]);
+        cover_depth([win.origin.x, win.origin.y, win.size.width, win.size.height], [cover.origin.x, cover.origin.y, cover.size.width, cover.size.height])
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn title_bar_cover(_title: &str) -> f32 {
+    0.0
+}
+
+/// How far down from the top of `window` the bar `cover` reaches (both x, y, w, h with y up, as AppKit has them): 0
+/// when it isn't over the window.
+#[cfg(any(target_os = "macos", test))]
+fn cover_depth(window: [f64; 4], cover: [f64; 4]) -> f32 {
+    let across = cover[0] < window[0] + window[2] && window[0] < cover[0] + cover[2];
+    let top = window[1] + window[3];
+    let reaches = top - cover[1];
+    if !across || cover[1] + cover[3] <= window[1] || reaches <= 0.0 {
+        return 0.0;
+    }
+    reaches.min(window[3]) as f32
 }
 
 /// Where the mouse is on the desktop, in points from the main display's top-left (the coordinates egui's

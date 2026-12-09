@@ -279,8 +279,22 @@ impl PhosphorApp {
         }
     }
 
+    /// macOS full screen: while the title bar is down over the top of the window (it comes with the menu bar and
+    /// takes every click under it, with nothing to show for it), the top bar moves down below it, as a toolbar does. The
+    /// title bar stays down while the pointer is near it, so the moved bar is in reach. (`screens::title_bar_cover`)
+    pub(crate) fn clear_title_bar(&self, ui: &mut egui::Ui) {
+        if ui.ctx().input(|i| i.viewport().fullscreen) == Some(false) {
+            return;
+        }
+        let cover = crate::screens::title_bar_cover(&self.title) / ui.ctx().zoom_factor();
+        if cover > 0.0 {
+            ui.add_space(cover);
+        }
+    }
+
     pub(crate) fn top_bar(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("top_bar").show(ui, |ui| {
+            self.clear_title_bar(ui);
             crate::ui::bar_row(ui, |ui| {
                 ui.label(theme::logo(13.5));
                 let now = ui.ctx().input(|i| i.time);
