@@ -24,10 +24,11 @@ use crate::{
 /// so we throttle their repaints to avoid busy-looping while still
 /// processing viewport commands like `Visible(true)`.
 /// See <https://github.com/emilk/egui/issues/7776>.
-// PHOSPHOR PATCH: on macOS a hidden (minimized/occluded) control window must keep driving the
-// show's outputs at full rate through `App::logic`, so don't throttle it to 10 fps there.
-// Keep this when upgrading eframe (see the project instructions).
-const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 2 } else { 100 });
+// PHOSPHOR PATCH: a hidden (minimized/occluded) control window must keep driving the show's
+// outputs at full rate through `App::logic` (which paces itself), so don't throttle it to 10 fps.
+// Windows too: a minimized control window left the output window on a projector at 9 fps
+// (report #295, 2026-12-09). Keep this when upgrading eframe (see the project instructions).
+const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(2);
 
 // ----------------------------------------------------------------------------
 fn create_event_loop(native_options: &mut epi::NativeOptions) -> Result<EventLoop<UserEvent>> {
@@ -372,10 +373,18 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         // See: https://github.com/emilk/egui/issues/7776
         if !invisible_window_ids.is_empty() {
             let next_paint = Instant::now() + INVISIBLE_WINDOW_REPAINT_INTERVAL;
+            // PHOSPHOR PATCH: the hidden control window keeps ticking on its own. Only `App::logic` runs
+            // for it, and a repaint asked for there never reached the loop (no pass ends to send it), so
+            // at a short interval nothing woke a minimized window again: the show stopped on Windows
+            // (2026-12-09). The app paces its own rendering (`hidden_pacer`).
+            let root = self.winit_app.window_id_from_viewport_id(egui::ViewportId::ROOT);
             for window_id in &invisible_window_ids {
-                self.windows_next_repaint_times
-                    .entry(*window_id)
-                    .and_modify(|t| *t = (*t).min(next_paint));
+                let entry = self.windows_next_repaint_times.entry(*window_id);
+                if Some(*window_id) == root {
+                    entry.and_modify(|t| *t = (*t).min(next_paint)).or_insert(next_paint);
+                } else {
+                    entry.and_modify(|t| *t = (*t).min(next_paint));
+                }
             }
         }
 
