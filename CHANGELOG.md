@@ -4,6 +4,10 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.52 (2026-12-09)
+- Mac: streaming out over SRT works (Stream › SRT), and so do srt:// addresses as live layer inputs.
+- Output › GPU now lists each way a graphics card can draw (DirectX 12, Vulkan, OpenGL on Windows), so an older card that stalls on one can be switched to another.
+
 ## 0.5.51 (2026-12-09)
 - Clips have a new trigger mode, Retrigger: every press plays the clip from its start, also while it's playing, like a drum pad.
 - Windows: Phosphor no longer closes at start on computers using Windows' basic display driver.
