@@ -110,6 +110,10 @@ pub fn exit_words(code: u32) -> String {
         1 => "exit code 1: ended by Task Manager's End task or another program".into(),
         3 => "exit code 3: aborted (a library called abort)".into(),
         101 => "exit code 101: a panic on the main thread".into(),
+        // DBG_TERMINATE_PROCESS: what Windows gives the programs it ends while shutting down, restarting or signing
+        // out (report #298, 2026-12-09: 1073807364 right after a save).
+        0x4001_0004 => "ended by Windows (shutting down, restarting or signing out) (0x40010004)".into(),
+        0xC000_013A => "ended by Ctrl+C or its console closing (0xC000013A)".into(),
         0xC000_0017 | 0xC000_012D => format!("out of memory (0x{code:08X})"),
         0xC000_0409 => "fast fail (0xC0000409): out of memory or a fatal error in Rust or a library".into(),
         c if c >= 0xC000_0000 => format!("{} (0x{c:08X})", words(c)),
@@ -242,6 +246,7 @@ mod tests {
         assert!(exit_words(0xC000_00FD).contains("stack overflow") && exit_words(0xC000_00FD).ends_with("(0xC00000FD)"));
         assert!(exit_words(0xC000_0409).starts_with("fast fail"));
         assert_eq!(exit_words(7), "exit code 7");
+        assert!(exit_words(1_073_807_364).starts_with("ended by Windows"));
         // This test's own code is in the test program.
         let mut name = [0u8; 128];
         let (n, base) = module_of(codes_and_numbers_read_as_they_should as fn() as usize, &mut name);
