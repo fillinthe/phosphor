@@ -127,9 +127,17 @@ pub(crate) const OUTPUT_SIZES: &[(u32, u32, &str)] = &[
 #[cfg(not(target_arch = "wasm32"))]
 fn gpu_row(ui: &mut egui::Ui, st: &mut State) {
     let Some(rs) = &st.render_state else { return };
-    let current = rs.adapter.get_info().name;
-    let mut names: Vec<String> = rs.available_adapters.iter().map(|a| a.get_info().name).collect();
-    names.dedup();
+    let info = rs.adapter.get_info();
+    let current = crate::gpu_pick::label(&info.name, info.backend);
+    // Each card once for each way in (DirectX 12, Vulkan, OpenGL on Windows).
+    let mut names: Vec<String> = Vec::new();
+    for a in rs.available_adapters.iter() {
+        let i = a.get_info();
+        let l = crate::gpu_pick::label(&i.name, i.backend);
+        if !names.contains(&l) {
+            names.push(l);
+        }
+    }
     let wanted = crate::gpu_pick::wanted();
     if names.len() < 2 && wanted.is_none() {
         return;

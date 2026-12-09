@@ -1,5 +1,7 @@
 //! Which graphics card renders (Macs and PCs with more than one): chosen in the Output panel, kept in a small file
 //! next to the settings because it's needed before the window (and its settings) exist. Takes effect at the next start.
+//! A card that has more than one way in (Windows: DirectX 12, Vulkan, OpenGL) is listed once for each, so an old card
+//! whose DirectX 12 driver locks up can draw through OpenGL instead (report 2026-12-09, Intel HD Graphics 6000).
 
 use std::path::PathBuf;
 
@@ -39,12 +41,31 @@ pub fn pick<'a, T>(adapters: &'a [T], wanted: Option<&str>, info: impl Fn(&T) ->
         eframe::wgpu::DeviceType::Cpu => 4,
         _ => 3,
     };
-    let named: Vec<&T> = adapters.iter().filter(|a| wanted.is_some_and(|w| info(a).0 == w)).collect();
+    // The saved choice is a card ("Intel UHD") or a card and its way in ("Intel UHD · OpenGL").
+    let named: Vec<&T> = adapters
+        .iter()
+        .filter(|a| {
+            let (name, _, backend) = info(a);
+            wanted.is_some_and(|w| name == w || label(&name, backend) == w)
+        })
+        .collect();
     let from: Vec<&T> = if named.is_empty() { adapters.iter().collect() } else { named };
     from.into_iter().min_by_key(|a| {
         let (_, kind, backend) = info(a);
         (rank(kind), backend_rank(backend))
     })
+}
+
+/// How a card is listed: its name, with its way in when the system has more than one (not on the Mac: Metal only).
+pub fn label(name: &str, backend: eframe::wgpu::Backend) -> String {
+    use eframe::wgpu::Backend as B;
+    let way = match backend {
+        B::Dx12 => "DirectX 12",
+        B::Vulkan => "Vulkan",
+        B::Gl => "OpenGL",
+        _ => return name.to_string(),
+    };
+    if cfg!(target_os = "macos") { name.to_string() } else { format!("{name} · {way}") }
 }
 
 /// Windows: DirectX 12 before Vulkan. Lost-device crashes (reports 2026-11-20..22: "Device is lost", "driver
@@ -109,5 +130,20 @@ mod tests {
         let picked = super::pick(&cards, None, info).unwrap();
         assert_eq!(picked.0, "RTX 4070", "still the stronger card");
         assert_eq!(picked.2, if cfg!(windows) { B::Dx12 } else { B::Vulkan }, "its DirectX 12 way in on Windows");
+    }
+
+    /// An old card whose DirectX 12 driver locks up can be told to draw through OpenGL; a saved plain name still works.
+    #[test]
+    fn a_card_and_its_way_in_can_be_chosen() {
+        use eframe::wgpu::{Backend as B, DeviceType as D};
+        let cards = [("Intel HD 6000", D::IntegratedGpu, B::Dx12), ("Intel HD 6000", D::IntegratedGpu, B::Gl)];
+        let info = |c: &(&str, D, B)| (c.0.to_string(), c.1, c.2);
+        let gl = super::label("Intel HD 6000", B::Gl);
+        assert!(super::pick(&cards, Some("Intel HD 6000"), info).is_some());
+        // (The Mac lists cards by name alone: it has one way in.)
+        if !cfg!(target_os = "macos") {
+            assert_eq!(gl, "Intel HD 6000 · OpenGL");
+            assert_eq!(super::pick(&cards, Some(&gl), info).map(|c| c.2), Some(B::Gl));
+        }
     }
 }
