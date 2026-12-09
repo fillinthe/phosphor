@@ -243,7 +243,8 @@ impl PhosphorApp {
         }
         let ui_state = &mut st.projects;
         let thumbs = &mut st.thumbs;
-        crate::ui::dialog(ctx, "Projects")
+        let window = crate::ui::dialog(ctx, "Projects");
+        crate::ui::centred_on_open(ctx, window, egui::Id::new("projects_window"))
             .collapsible(false)
             .resizable(true)
             .default_size([880.0, 560.0])

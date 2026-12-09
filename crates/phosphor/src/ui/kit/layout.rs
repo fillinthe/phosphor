@@ -216,6 +216,22 @@ pub(crate) fn dialog<'a>(ctx: &egui::Context, title: impl Into<egui::WidgetText>
     egui::Window::new(title).collapsible(false).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center())
 }
 
+/// A dialog that comes back to the middle of the app every time it opens, not where it was last (the Projects window
+/// at start; owner 2026-12-09). Give the window this `id` too. While it stays where it was put, it also follows the
+/// app window's middle when that changes size (the app window is still growing on the first frames at start).
+pub(crate) fn centred_on_open<'a>(ctx: &egui::Context, window: egui::Window<'a>, id: egui::Id) -> egui::Window<'a> {
+    let here = ctx.content_rect();
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    let key = id.with("centred_for");
+    let was_shown = ctx.memory(|m| m.areas().visible_last_frame(&layer));
+    let last: Option<egui::Rect> = ctx.data(|d| d.get_temp(key));
+    let left_alone = ctx.memory(|m| m.area_rect(id)).zip(last).is_some_and(|(r, l)| (r.center() - l.center()).length() < 2.0);
+    let centre = !was_shown || (last != Some(here) && left_alone);
+    ctx.data_mut(|d| d.insert_temp(key, here));
+    let window = window.id(id);
+    if centre { window.current_pos(here.center()) } else { window }
+}
+
 /// Counts as small gray words side by side ("1 output", "75 slices"): `(n, one, many)` with `{0}` where the number
 /// goes; counts of 0 are left out. Each is its own label, so each translates.
 pub(crate) fn counts(ui: &mut egui::Ui, items: &[(usize, &str, &str)]) {
