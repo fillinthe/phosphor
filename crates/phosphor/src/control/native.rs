@@ -236,6 +236,11 @@ fn deliver(packet: rosc::OscPacket, from: &str, tx: &mpsc::Sender<Incoming>, tex
 
 /// The LAN address other devices should talk to.
 pub fn local_ip() -> Option<String> {
+    // PHOSPHOR_BENCH_ADDRESS=192.168.1.20: a made-up address shown in place of this computer's own (pictures for the
+    // website and the manual must not show a real network's addresses).
+    if let Ok(made_up) = std::env::var("PHOSPHOR_BENCH_ADDRESS") {
+        return Some(made_up);
+    }
     // Asked a few times every frame while the Session panel shows its links: a socket each time was wasted work.
     // Kept a few seconds (a new Wi-Fi shows up soon after).
     static KEPT: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> = std::sync::Mutex::new(None);

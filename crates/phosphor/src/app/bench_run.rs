@@ -482,6 +482,30 @@ impl PhosphorApp {
                 }
                 continue;
             }
+            if name == "maskdemo" {
+                // Two slices, each with a six-sided mask attached that lets only its inside show; the small one's
+                // mask picked (pictures of the Mapping Studio's masks for the website and the manual).
+                self.state.comp.ensure_outputs();
+                let ids: Vec<u64> = (0..4).map(|_| self.state.comp.new_id()).collect();
+                let six = |r: f32| -> Vec<[f32; 2]> { (0..6).map(|i| (i as f32 * std::f32::consts::FRAC_PI_3).sin_cos()).map(|(s, c)| [0.5 + r * 0.5625 * c, 0.5 + r * s]).collect() };
+                if let Some(o) = self.state.comp.outputs.first_mut() {
+                    for (i, (name, r)) in [("Big hexagon", 0.42_f32), ("Small hexagon", 0.2)].into_iter().enumerate() {
+                        let (w, h) = (r * 0.5625, r);
+                        let slice = o.mapping.add_surface(ids[i]);
+                        slice.name = name.into();
+                        slice.corners = [[0.5 - w, 0.5 - h], [0.5 + w, 0.5 - h], [0.5 + w, 0.5 + h], [0.5 - w, 0.5 + h]];
+                        let m = o.mapping.add_mask(ids[2 + i]);
+                        m.name = format!("Mask on {name}");
+                        m.points = six(r);
+                        m.invert = true;
+                        m.attached = Some(ids[i]);
+                    }
+                    o.mapping.enabled = true;
+                }
+                (self.state.selected, self.state.selected_surface) = (Some(ids[3]), Some(ids[3]));
+                println!("QUICK maskdemo");
+                continue;
+            }
             if name == "cornerpin" {
                 // The top layer pinned into a trapezoid (narrow at the top).
                 if let Some(l) = self.state.comp.layers.last_mut() {
