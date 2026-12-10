@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 VER=$(grep -m1 '^version' crates/phosphor/Cargo.toml | sed 's/.*"\(.*\)"/\1/')
 TAG="v$VER"
-if gh release view "$TAG" -R fillinthe/phosphor >/dev/null 2>&1; then
+if gh release view "$TAG" -R gworkshopapps/phosphor >/dev/null 2>&1; then
   echo "Release $TAG already exists. Bump the version in crates/phosphor/Cargo.toml first."; exit 1
 fi
 # The downloads must be exactly the tagged source: no uncommitted code (the Mac app is built from this folder).
@@ -25,7 +25,7 @@ if [ "${ALLOW_FAILED_BUILDS:-}" != 1 ]; then
     until [ -n "$(bash scripts/ci-run.sh "$w" --success)" ]; do
       RUN=$(bash scripts/ci-run.sh "$w" || true)  # (a network hiccup: look again next minute, not end silently)
       STATE=""
-      [ -n "$RUN" ] && STATE=$(gh run view "$RUN" -R fillinthe/phosphor --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null || true)
+      [ -n "$RUN" ] && STATE=$(gh run view "$RUN" -R gworkshopapps/phosphor --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null || true)
       case "$STATE" in
         # (It finished well between the two looks: the next turn of the loop sees it.)
         "completed success") continue ;;
@@ -104,10 +104,10 @@ if [ -z "$WIN_LOCAL" ] && [ -z "$WIN_RUN" ] && [ "${ALLOW_NO_WINDOWS:-}" != 1 ];
 fi
 if [ -n "$WIN_RUN" ]; then
   rm -rf dist/win && mkdir -p dist/win
-  if gh run download "$WIN_RUN" -R fillinthe/phosphor -n Phosphor-windows -D dist/win; then
+  if gh run download "$WIN_RUN" -R gworkshopapps/phosphor -n Phosphor-windows -D dist/win; then
     ASSETS="$ASSETS dist/win/Phosphor-windows.zip"
     # The installer, when this run made one (runs from before it existed only have the zip).
-    if gh run download "$WIN_RUN" -R fillinthe/phosphor -n Phosphor-windows-setup -D dist/win 2>/dev/null; then
+    if gh run download "$WIN_RUN" -R gworkshopapps/phosphor -n Phosphor-windows-setup -D dist/win 2>/dev/null; then
       ASSETS="$ASSETS dist/win/Phosphor-windows-setup.exe"
     fi
     echo "Adding the Windows build from run $WIN_RUN"
@@ -116,14 +116,14 @@ fi
 # The Linux ARM (Raspberry Pi) package, when its build of this code succeeded (optional: never holds a release up).
 LINUX_RUN=$(bash scripts/ci-run.sh linux.yml --success || true)
 rm -rf dist/linux
-if [ -n "$LINUX_RUN" ] && gh run download "$LINUX_RUN" -R fillinthe/phosphor -n Phosphor-linux-arm64 -D dist/linux 2>/dev/null; then
+if [ -n "$LINUX_RUN" ] && gh run download "$LINUX_RUN" -R gworkshopapps/phosphor -n Phosphor-linux-arm64 -D dist/linux 2>/dev/null; then
   ASSETS="$ASSETS dist/linux/Phosphor-linux-arm64.tar.gz"
   echo "Adding the Linux ARM build from run $LINUX_RUN"
 fi
 # The build for older Intel Macs (macOS 10.15+), when its build of this code succeeded (optional, like Linux).
 INTEL_RUN=$(bash scripts/ci-run.sh mac-intel.yml --success || true)
 rm -rf dist/intel
-if [ -n "$INTEL_RUN" ] && gh run download "$INTEL_RUN" -R fillinthe/phosphor -n Phosphor-mac-intel -D dist/intel 2>/dev/null; then
+if [ -n "$INTEL_RUN" ] && gh run download "$INTEL_RUN" -R gworkshopapps/phosphor -n Phosphor-mac-intel -D dist/intel 2>/dev/null; then
   # GitHub signs it ad-hoc: sign and notarize it here so it opens without a warning, like the Apple Silicon one.
   if security find-identity -v -p codesigning | grep -q 'Developer ID Application'; then
     bash scripts/notarize-app-zip.sh dist/intel/Phosphor-mac-intel.zip
@@ -170,5 +170,5 @@ if ! bash scripts/check-downloads.sh "$CHECK"; then
   exit 1
 fi
 rm -rf "$CHECK"
-gh release create "$TAG" $ASSETS -R fillinthe/phosphor --title "Phosphor VJ $VER" --notes-file "$NOTES"
+gh release create "$TAG" $ASSETS -R gworkshopapps/phosphor --title "Phosphor VJ $VER" --notes-file "$NOTES"
 echo "Published $TAG. Running apps install it within the hour, and when they next open."

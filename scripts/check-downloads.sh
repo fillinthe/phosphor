@@ -13,7 +13,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [[ "${1:-}" == "--release" ]]; then
   DIR=$(mktemp -d)
-  gh release download "$2" -R fillinthe/phosphor -D "$DIR" || exit 1
+  gh release download "$2" -R gworkshopapps/phosphor -D "$DIR" || exit 1
 else
   DIR="$(cd "${1:?usage: check-downloads.sh DIR | --release TAG}" && pwd)"
 fi

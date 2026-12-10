@@ -12,7 +12,7 @@ echo "## What's new in $VER"
 # One line per bullet (GitHub shows the changelog's wrapped lines as line breaks).
 echo "$SECTION" | sed '/./,$!d' | awk 'NR > 1 && /^  [^ ]/ { sub(/^ +/, ""); line = line " " $0; next } { if (NR > 1) print line; line = $0 } END { print line }'
 echo
-echo "Full history: [CHANGELOG.md](https://github.com/fillinthe/phosphor/blob/main/CHANGELOG.md)"
+echo "Full history: [CHANGELOG.md](https://github.com/gworkshopapps/phosphor/blob/main/CHANGELOG.md)"
 echo
 echo "## Install"
 case "$VER" in

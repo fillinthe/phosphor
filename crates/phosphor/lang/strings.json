@@ -2952,7 +2952,7 @@
 "Opening…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)",
 "Opens the first output fullscreen on this display, no menu bar",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh",
 "Openverse",

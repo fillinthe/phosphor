@@ -1,7 +1,7 @@
 # Changelog
 
 What changed in each Phosphor release, newest first. Downloads are on the
-[releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
+[releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
 ## 0.5.54 (2026-12-10)

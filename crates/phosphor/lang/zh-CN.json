@@ -2952,7 +2952,7 @@
 "Opening…": "正在打开…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it": "打开“报告错误”并填好发生的情况;发送前不会发出任何内容",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor": "打开系统设置:在列表中打开 Phosphor(或用 − 移除后重新添加),然后退出并重新打开 Phosphor",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)": "在 github.com/fillinthe/phosphor 打开预填的问题(需要 GitHub 账号;报告是公开的)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)": "在 github.com/gworkshopapps/phosphor 打开预填的问题(需要 GitHub 账号;报告是公开的)",
 "Opens the first output fullscreen on this display, no menu bar": "在此显示器上全屏打开第一个输出,不显示菜单栏",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh": "在 {1} 中打开 {0} 的登录页面:在那里登录,然后点刷新",
 "Openverse": "Openverse",

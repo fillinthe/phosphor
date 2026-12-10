@@ -2952,7 +2952,7 @@
 "Opening…": "Açılıyor…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it": "Olanlar doldurulmuş halde Hata Bildir'i açar; siz gönderene kadar hiçbir şey gönderilmez",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor": "Sistem Ayarları'nı açar: listede Phosphor'u açın (veya − ile kaldırıp yeniden ekleyin), sonra Phosphor'dan çıkıp yeniden açın",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)": "github.com/fillinthe/phosphor üzerinde önceden doldurulmuş bir issue açar (GitHub hesabı gerekir; rapor herkese açıktır)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)": "github.com/gworkshopapps/phosphor üzerinde önceden doldurulmuş bir issue açar (GitHub hesabı gerekir; rapor herkese açıktır)",
 "Opens the first output fullscreen on this display, no menu bar": "İlk çıkışı bu ekranda tam ekran açar, menü çubuğu olmadan",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh": "{0} giriş sayfasını {1} içinde açar: orada giriş yapın, sonra Yenile",
 "Openverse": "Openverse",

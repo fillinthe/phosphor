@@ -8,7 +8,7 @@ use crate::app::State;
 use phosphor_engine::SourceSpec;
 
 pub const DONATE_URL: &str = "https://donate.stripe.com/eVqdRb8kv3XW08LcNaaEE04";
-pub const ISSUES_URL: &str = "https://github.com/fillinthe/phosphor/issues/new";
+pub const ISSUES_URL: &str = "https://github.com/gworkshopapps/phosphor/issues/new";
 
 /// Help › User Manual: the manual on the website, in the language the app shows (the site keeps a folder per
 /// language: /docs/ for English, /es/docs/, /pt/docs/, /zh/docs/…).
@@ -714,7 +714,7 @@ pub fn bug_window(ctx: &egui::Context, st: &mut State) {
             if st.bug.sending {
                 ui.spinner();
             }
-            if crate::ui::command(ui, format!("{} File it on GitHub", icon::GITHUB_LOGO)).on_hover_text("Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)").clicked() {
+            if crate::ui::command(ui, format!("{} File it on GitHub", icon::GITHUB_LOGO)).on_hover_text("Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)").clicked() {
                 let title = st.bug.text.lines().next().unwrap_or("").chars().take(80).collect::<String>();
                 let title = if title.trim().is_empty() { "Bug report".to_string() } else { title };
                 let body = report_text(st);

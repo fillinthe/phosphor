@@ -185,7 +185,7 @@ impl PhosphorApp {
                 st.set_web_control(on);
             }
             // What changed in each version (the release notes come from CHANGELOG.md).
-            A::Notes => ctx.open_url(egui::OpenUrl::new_tab("https://github.com/fillinthe/phosphor/releases")),
+            A::Notes => ctx.open_url(egui::OpenUrl::new_tab("https://github.com/gworkshopapps/phosphor/releases")),
             A::Roadmap => open_doc("../ROADMAP.md"),
             A::Website => ctx.open_url(egui::OpenUrl::new_tab("https://phosphorfx.com")),
             A::Manual => ctx.open_url(egui::OpenUrl::new_tab(crate::support::manual_url())),

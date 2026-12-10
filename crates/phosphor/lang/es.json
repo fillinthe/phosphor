@@ -2952,7 +2952,7 @@
 "Opening…": "Abriendo…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it": "Abre Informar de un error con lo ocurrido ya rellenado; no se envía nada hasta que lo envíes",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor": "Abre Ajustes del Sistema: activa Phosphor en la lista (o quítalo con − y vuelve a añadirlo), luego cierra y vuelve a abrir Phosphor",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)": "Abre una incidencia rellenada en github.com/fillinthe/phosphor (requiere cuenta de GitHub; el informe es público)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)": "Abre una incidencia rellenada en github.com/gworkshopapps/phosphor (requiere cuenta de GitHub; el informe es público)",
 "Opens the first output fullscreen on this display, no menu bar": "Abre la primera salida a pantalla completa en este monitor, sin barra de menús",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh": "Abre la página de inicio de sesión de {0} en {1}: inicia sesión allí y luego Actualizar",
 "Openverse": "Openverse",

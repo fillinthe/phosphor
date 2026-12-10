@@ -10,10 +10,13 @@ use std::sync::{Arc, Mutex};
 use eframe::egui;
 use egui_phosphor::regular as icon;
 
-pub const RELEASES_API: &str = "https://api.github.com/repos/fillinthe/phosphor/releases/latest";
-pub const RELEASES_PAGE: &str = "https://github.com/fillinthe/phosphor/releases";
+// The repository moved from github.com/fillinthe to github.com/gworkshopapps on 2026-12-10. Copies released before
+// that still ask the old addresses, which GitHub redirects for as long as nobody makes a new repository under the
+// old name (`a_moved_repository_still_answers` below runs the same calls against a moved repository).
+pub const RELEASES_API: &str = "https://api.github.com/repos/gworkshopapps/phosphor/releases/latest";
+pub const RELEASES_PAGE: &str = "https://github.com/gworkshopapps/phosphor/releases";
 /// Redirects to the newest release's page; no API rate limit (the fallback check reads the tag from where it lands).
-pub const LATEST_PAGE: &str = "https://github.com/fillinthe/phosphor/releases/latest";
+pub const LATEST_PAGE: &str = "https://github.com/gworkshopapps/phosphor/releases/latest";
 /// This build's download name (what `scripts/release-github.sh` uploads): Intel Macs have their own build; Linux has
 /// the ARM package (Raspberry Pi). A system with no download of its own ("") is pointed to the release page.
 pub const ASSET_NAME: &str = if cfg!(windows) {
@@ -30,7 +33,7 @@ pub const ASSET_NAME: &str = if cfg!(windows) {
 
 /// This build's download of a given version.
 pub fn zip_url(version: &str) -> String {
-    format!("https://github.com/fillinthe/phosphor/releases/download/v{version}/{ASSET_NAME}")
+    format!("https://github.com/gworkshopapps/phosphor/releases/download/v{version}/{ASSET_NAME}")
 }
 
 /// "…/releases/tag/v0.2.42" → "0.2.42".
@@ -1085,9 +1088,9 @@ mod tests {
 
     #[test]
     fn version_from_the_latest_redirect() {
-        assert_eq!(version_from_url("https://github.com/fillinthe/phosphor/releases/tag/v0.2.42").as_deref(), Some("0.2.42"));
-        assert_eq!(version_from_url("https://github.com/fillinthe/phosphor/releases"), None);
-        assert_eq!(zip_url("0.2.42"), format!("https://github.com/fillinthe/phosphor/releases/download/v0.2.42/{ASSET_NAME}"));
+        assert_eq!(version_from_url("https://github.com/gworkshopapps/phosphor/releases/tag/v0.2.42").as_deref(), Some("0.2.42"));
+        assert_eq!(version_from_url("https://github.com/gworkshopapps/phosphor/releases"), None);
+        assert_eq!(zip_url("0.2.42"), format!("https://github.com/gworkshopapps/phosphor/releases/download/v0.2.42/{ASSET_NAME}"));
     }
 
     #[test]

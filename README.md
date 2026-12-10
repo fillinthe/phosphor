@@ -18,7 +18,7 @@ coming from [Resolume](https://phosphorfx.com/resolume-alternative/), [VDMX](htt
 
 ### macOS (Apple silicon)
 
-Download `Phosphor-mac.zip` from the [latest release](https://github.com/fillinthe/phosphor/releases/latest),
+Download `Phosphor-mac.zip` from the [latest release](https://github.com/gworkshopapps/phosphor/releases/latest),
 unzip, drag Phosphor to Applications. **First launch:** macOS says it can't verify Phosphor (the app isn't
 notarized). Click Done, open System Settings → Privacy & Security, scroll down and click **Open Anyway**; that's
 once. (Terminal alternative: `xattr -dr com.apple.quarantine /Applications/Phosphor.app`.) After that Phosphor

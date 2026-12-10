@@ -2952,7 +2952,7 @@
 "Opening…": "開いています…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it": "バグを報告を、状況を入力済みで開きます。送信するまで何も送られません",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor": "システム設定を開きます: リストでPhosphorをオンにして(または − で削除して追加し直し)、Phosphorを終了してもう一度開いてください",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)": "github.com/fillinthe/phosphorに入力済みのissueを開きます(GitHubアカウントが必要。報告は公開されます)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)": "github.com/gworkshopapps/phosphorに入力済みのissueを開きます(GitHubアカウントが必要。報告は公開されます)",
 "Opens the first output fullscreen on this display, no menu bar": "最初の出力をこのディスプレイでメニューバーなしのフルスクリーンで開く",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh": "{1}で{0}のサインインページを開きます: そこでサインインしてから更新を押してください",
 "Openverse": "Openverse",

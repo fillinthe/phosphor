@@ -2952,7 +2952,7 @@
 "Opening…": "여는 중…",
 "Opens Report a Bug with what happened filled in; nothing is sent until you send it": "일어난 일이 채워진 버그 신고를 엽니다. 직접 보내기 전에는 아무것도 전송되지 않습니다",
 "Opens System Settings: turn Phosphor on in the list (or remove it with − and add it again), then quit and reopen Phosphor": "시스템 설정을 엽니다: 목록에서 Phosphor를 켜고 (또는 −로 제거했다가 다시 추가), Phosphor를 종료한 뒤 다시 여세요",
-"Opens a prefilled issue on github.com/fillinthe/phosphor (needs a GitHub account; the report is public)": "github.com/fillinthe/phosphor에 미리 채워진 이슈를 엽니다 (GitHub 계정 필요. 신고 내용은 공개됩니다)",
+"Opens a prefilled issue on github.com/gworkshopapps/phosphor (needs a GitHub account; the report is public)": "github.com/gworkshopapps/phosphor에 미리 채워진 이슈를 엽니다 (GitHub 계정 필요. 신고 내용은 공개됩니다)",
 "Opens the first output fullscreen on this display, no menu bar": "첫 번째 출력을 이 디스플레이에서 메뉴 막대 없이 전체 화면으로 엽니다",
 "Opens {0}'s sign-in page in {1}: sign in there, then Refresh": "{1}에서 {0}의 로그인 페이지를 엽니다: 거기서 로그인한 뒤 새로 고침하세요",
 "Openverse": "Openverse",

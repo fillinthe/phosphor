@@ -75,7 +75,7 @@ fn agent() -> &'static ureq::Agent {
             .timeout_connect(Duration::from_secs(10))
             .timeout_read(Duration::from_secs(30))
             // Wikimedia asks every app to say who it is.
-            .user_agent(concat!("Phosphor/", env!("CARGO_PKG_VERSION"), " (https://github.com/fillinthe/phosphor)"))
+            .user_agent(concat!("Phosphor/", env!("CARGO_PKG_VERSION"), " (https://github.com/gworkshopapps/phosphor)"))
             .build()
     })
 }
