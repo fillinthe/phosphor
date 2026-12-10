@@ -6,7 +6,8 @@
 //! layers", from `format!` strings) with the numbers / names filled back in; else line by line and part by part
 //! (" · "). `scripts/i18n/extract.py` lists the app's text (`lang/strings.json`); `scripts/i18n/merge.py` checks a pack.
 //! Japanese, Chinese and Korean need a font with their characters: the system's (Hiragino / Apple SD Gothic Neo on a
-//! Mac) is added while one is on.
+//! Mac) is added while one is on. Vietnamese too: the UI font has none of its letters with stacked accents, so a
+//! system font that has them all draws the whole interface while it is on (one face, not two mixed in a word).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -30,10 +31,11 @@ pub enum Lang {
     Dutch,
     Polish,
     Turkish,
+    Vietnamese,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 13] = [
+    pub const ALL: [Lang; 14] = [
         Lang::Auto,
         Lang::English,
         Lang::Spanish,
@@ -44,6 +46,7 @@ impl Lang {
         Lang::Dutch,
         Lang::Polish,
         Lang::Turkish,
+        Lang::Vietnamese,
         Lang::Japanese,
         Lang::ChineseSimplified,
         Lang::Korean,
@@ -65,6 +68,7 @@ impl Lang {
             Lang::Dutch => "nl",
             Lang::Polish => "pl",
             Lang::Turkish => "tr",
+            Lang::Vietnamese => "vi",
         }
     }
 
@@ -91,6 +95,9 @@ impl Lang {
             Lang::Dutch => "Nederlands",
             Lang::Polish => "Polski",
             Lang::Turkish => "T\u{fc}rk\u{e7}e",
+            // (Its own name needs the letters too: "Tiếng Việt" once a font with them is in.)
+            Lang::Vietnamese if viet_font() => "Ti\u{1ebf}ng Vi\u{1ec7}t",
+            Lang::Vietnamese => "Vietnamese",
         }
     }
 
@@ -109,6 +116,7 @@ impl Lang {
             Lang::Dutch => include_str!("../lang/nl.json"),
             Lang::Polish => include_str!("../lang/pl.json"),
             Lang::Turkish => include_str!("../lang/tr.json"),
+            Lang::Vietnamese => include_str!("../lang/vi.json"),
         })
     }
 
@@ -124,9 +132,15 @@ impl Lang {
         matches!(self, Lang::Japanese | Lang::ChineseSimplified | Lang::Korean)
     }
 
-    /// This computer has the font to draw it (Japanese, Chinese and Korean need one from the system; the browser app has none).
+    /// Needs a font from the system (the UI font has none of its characters).
+    fn needs_system_font(self) -> bool {
+        self.is_cjk() || self == Lang::Vietnamese
+    }
+
+    /// This computer has the font to draw it (Japanese, Chinese, Korean and Vietnamese need one from the system; the
+    /// browser app has none).
     pub fn drawable(self) -> bool {
-        !self.resolved().is_cjk() || cjk_font_file(self.resolved()).is_some()
+        !self.resolved().needs_system_font() || system_font_file(self.resolved()).is_some()
     }
 }
 
@@ -147,6 +161,7 @@ fn pack_for(code: &str) -> Option<Lang> {
         "nl" => Lang::Dutch,
         "pl" => Lang::Polish,
         "tr" => Lang::Turkish,
+        "vi" => Lang::Vietnamese,
         // Traditional Chinese readers get English rather than Simplified characters.
         "zh" if !(c.contains("hant") || c.ends_with("-tw") || c.ends_with("-hk") || c.ends_with("-mo")) => Lang::ChineseSimplified,
         _ => return None,
@@ -172,6 +187,8 @@ static CHOSEN: Mutex<Lang> = Mutex::new(Lang::Auto);
 static CATALOG: Mutex<Option<Arc<Catalog>>> = Mutex::new(None);
 /// A CJK font is in the UI fonts now.
 static CJK_FONT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A font with the Vietnamese letters is in the UI fonts now.
+static VIET_FONT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn chosen() -> Lang {
     *CHOSEN.lock().unwrap()
@@ -179,6 +196,10 @@ pub fn chosen() -> Lang {
 
 pub fn cjk_font() -> bool {
     CJK_FONT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn viet_font() -> bool {
+    VIET_FONT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Switches the interface to `lang` (also at start): its pack, and the fonts it needs.
@@ -189,9 +210,11 @@ pub fn set_language(ctx: &egui::Context, lang: Lang) {
     let catalog = now.pack().map(|text| Arc::new(Catalog::parse(text)));
     *CATALOG.lock().unwrap() = catalog.clone();
     eframe::egui::epaint::text::translation::set_translator(catalog.map(|c| Arc::new(move |s: &str| c.translate(s)) as Arc<eframe::egui::epaint::text::translation::Translator>));
-    let cjk = now.is_cjk().then(|| cjk_font_file(now)).flatten();
-    CJK_FONT.store(cjk.is_some(), std::sync::atomic::Ordering::Relaxed);
-    crate::theme::set_fonts(ctx, cjk);
+    let font = now.needs_system_font().then(|| system_font_file(now)).flatten();
+    CJK_FONT.store(font.is_some() && now.is_cjk(), std::sync::atomic::Ordering::Relaxed);
+    VIET_FONT.store(font.is_some() && now == Lang::Vietnamese, std::sync::atomic::Ordering::Relaxed);
+    // (Vietnamese: the system font first, so whole words are in one face. CJK: after the UI font, for what it lacks.)
+    crate::theme::set_fonts(ctx, font.map(|bytes| crate::theme::SystemFont { bytes, first: now == Lang::Vietnamese }));
     ctx.request_repaint();
 }
 
@@ -201,7 +224,7 @@ pub fn tr(text: &str) -> String {
 }
 
 /// The system font with this language's characters (read once per session).
-fn cjk_font_file(lang: Lang) -> Option<Arc<Vec<u8>>> {
+fn system_font_file(lang: Lang) -> Option<Arc<Vec<u8>>> {
     static CACHE: Mutex<Vec<(&'static str, Arc<Vec<u8>>)>> = Mutex::new(Vec::new());
     let candidates: &[&str] = match lang {
         Lang::Japanese => &[
@@ -211,6 +234,20 @@ fn cjk_font_file(lang: Lang) -> Option<Arc<Vec<u8>>> {
             "C:\\Windows\\Fonts\\msgothic.ttc",
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        ],
+        // (Plain system faces that have every Vietnamese letter; none of them is a font with weights to choose from.)
+        Lang::Vietnamese => &[
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/Library/Fonts/Arial.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+            "C:\\Windows\\Fonts\\segoeui.ttf",
+            "C:\\Windows\\Fonts\\arial.ttf",
+            "C:\\Windows\\Fonts\\tahoma.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
         ],
         Lang::Korean => &[
             "/System/Library/Fonts/AppleSDGothicNeo.ttc",
@@ -445,6 +482,7 @@ mod tests {
         assert_eq!(pack_for("nl_BE"), Some(Lang::Dutch));
         assert_eq!(pack_for("pl-PL"), Some(Lang::Polish));
         assert_eq!(pack_for("tr-TR"), Some(Lang::Turkish));
+        assert_eq!(pack_for("vi_VN"), Some(Lang::Vietnamese));
         assert_eq!(pack_for("sv-SE"), None);
         assert_eq!(Lang::from_code("pt-br"), Lang::PortugueseBr);
         assert_eq!(Lang::from_code("xx"), Lang::Auto);

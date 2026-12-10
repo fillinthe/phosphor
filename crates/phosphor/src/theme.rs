@@ -295,20 +295,31 @@ pub fn filled_icons(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name(FILLED_ICONS.into()))
 }
 
-/// The UI fonts, plus a font for Japanese / Chinese characters while that language is on (`i18n`).
-pub fn set_fonts(ctx: &egui::Context, cjk: Option<std::sync::Arc<Vec<u8>>>) {
+/// A font taken from the system for a language the UI font can't draw (`i18n`).
+pub struct SystemFont {
+    pub bytes: std::sync::Arc<Vec<u8>>,
+    /// Before the UI font (it draws everything: Vietnamese) or after it (only what the UI font lacks: Japanese,
+    /// Chinese, Korean).
+    pub first: bool,
+}
+
+/// The UI fonts, plus a system font for the language that needs one while it is on (`i18n`).
+pub fn set_fonts(ctx: &egui::Context, system: Option<SystemFont>) {
     let mut fonts = egui::FontDefinitions::default();
     // The logo's font (Orbitron Bold, OFL, assets/fonts): only for the PHOSPHOR wordmark (`logo`).
     fonts.font_data.insert(LOGO_FAMILY.into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../../../assets/fonts/logo.ttf"))));
     fonts.families.insert(egui::FontFamily::Name(LOGO_FAMILY.into()), vec![LOGO_FAMILY.into()]);
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     egui_phosphor::add_font_bytes_as_family(&mut fonts, FILLED_ICONS, egui_phosphor::Variant::Fill.font_bytes());
-    if let Some(bytes) = cjk {
-        // Hiragino sits higher than the UI font on a line: nudged down to share its baseline.
-        let tweak = egui::FontTweak { y_offset_factor: 0.07, ..Default::default() };
-        fonts.font_data.insert("cjk".into(), std::sync::Arc::new(egui::FontData::from_owned((*bytes).clone()).tweak(tweak)));
+    if let Some(SystemFont { bytes, first }) = system {
+        // Hiragino sits higher than the UI font on a line: nudged down to share its baseline. (A font that draws
+        // everything has no other face on its line to match.)
+        let tweak = egui::FontTweak { y_offset_factor: if first { 0.0 } else { 0.07 }, ..Default::default() };
+        fonts.font_data.insert("system".into(), std::sync::Arc::new(egui::FontData::from_owned((*bytes).clone()).tweak(tweak)));
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts.families.entry(family).or_default().push("cjk".into());
+            let list = fonts.families.entry(family.clone()).or_default();
+            // (Numbers and code keep their fixed-width face; only its missing letters come from the system font.)
+            if first && family == egui::FontFamily::Proportional { list.insert(0, "system".into()) } else { list.push("system".into()) }
         }
     }
     ctx.set_fonts(fonts);
