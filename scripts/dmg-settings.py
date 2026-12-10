@@ -12,9 +12,9 @@ symlinks = {"Applications": "/Applications"}
 format = "UDZO"
 filesystem = "HFS+"
 
-# The window: the picture is 660 x 420 points; the frame adds the title bar (28). Icons only (no toolbar, sidebar or
-# status bar); the picture leaves its bottom strip empty in case Finder's path bar is on everywhere.
-window_rect = ((200, 160), (660, 448))
+# The window: the picture is 640 x 420 points (the GWorkshop installer window). Icons only (no toolbar, sidebar or
+# status bar).
+window_rect = ((200, 120), (640, 420))
 default_view = "icon-view"
 show_toolbar = False
 show_sidebar = False
@@ -23,7 +23,7 @@ show_tab_view = False
 show_pathbar = False
 icon_size = 128
 text_size = 13
-# Where macos/dmg/background.html draws the pads (centres, in points).
-icon_locations = {name: (170, 200), "Applications": (490, 200)}
+# Where the picture puts the app and Applications (centres, in points).
+icon_locations = {name: (170, 200), "Applications": (470, 200)}
 arrange_by = None
 include_icon_view_settings = True

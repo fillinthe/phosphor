@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the release downloads the way people's computers unpack them, before (or after) they're published.
 # Usage: scripts/check-downloads.sh DIR      DIR holds the assets (any of them; missing ones are skipped):
-#   Phosphor-mac.zip  Phosphor-mac.dmg  Phosphor-mac-intel.zip  Phosphor-windows.zip  Phosphor-windows-setup.exe
+#   Phosphor-mac.zip  Phosphor-<version>-macOS.dmg (Phosphor-mac.dmg before 0.5.54)  Phosphor-mac-intel.zip  Phosphor-windows.zip  Phosphor-windows-setup.exe
 #   Phosphor-linux-arm64.tar.gz
 # or:    scripts/check-downloads.sh --release v0.5.0     downloads that release's assets first.
 # Exits 1 on any FAIL. Nothing from the downloads is run except the Apple Silicon app's --version (CHECK_RUN=0 skips).
@@ -84,9 +84,10 @@ check_mac_zip() { # zip, label, notarized, arch
 }
 
 check_dmg() {
-  local dmg="$DIR/Phosphor-mac.dmg"
-  [[ -f "$dmg" ]] || { note "Phosphor-mac.dmg: not here, skipped"; return; }
-  echo "Phosphor-mac.dmg"
+  local dmg
+  dmg=$(ls "$DIR"/Phosphor-*-macOS.dmg "$DIR/Phosphor-mac.dmg" 2>/dev/null | head -1 || true)
+  [[ -n "$dmg" && -f "$dmg" ]] || { note "Mac disk image: not here, skipped"; return; }
+  echo "$(basename "$dmg")"
   if hdiutil verify -quiet "$dmg" 2>/dev/null; then ok "disk image: checksum good"; else bad "disk image: hdiutil verify failed"; fi
   if spctl -a -t open --context context:primary-signature -vv "$dmg" >"$WORK/sp.txt" 2>&1 && grep -q 'Notarized Developer ID' "$WORK/sp.txt"; then ok "disk image: Gatekeeper accepts (Notarized Developer ID)"; else bad "disk image: Gatekeeper: $(tr '\n' ' ' < "$WORK/sp.txt")"; fi
   if xcrun stapler validate "$dmg" >/dev/null 2>&1; then ok "disk image: ticket stapled"; else bad "disk image: no stapled ticket"; fi

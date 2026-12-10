@@ -50,7 +50,7 @@ fi
 DMG=""
 if security find-identity -v -p codesigning | grep -q 'Developer ID Application'; then
   bash scripts/notarize-mac.sh
-  DMG=dist/Phosphor-mac.dmg
+  DMG=dist/Phosphor-$VER-macOS.dmg
 else
   echo "No Developer ID certificate: the Mac download won't be notarized." >&2
   # Don't swap /Applications/Phosphor.app under a Phosphor that's running from it.

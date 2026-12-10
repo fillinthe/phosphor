@@ -2,7 +2,7 @@
 # The public Mac downloads, both opening on any Mac without warnings (Developer ID signature, Apple notarization,
 # stapled):
 #   dist/Phosphor-mac.zip  the app (the updater installs this one)
-#   dist/Phosphor-mac.dmg  the installer window: drag Phosphor onto Applications (scripts/make-dmg.sh)
+#   dist/Phosphor-<version>-macOS.dmg  the installer window: drag Phosphor onto Applications (scripts/make-dmg.sh)
 # Needs (once, by the owner):
 #   1. Apple Developer Program membership and a "Developer ID Application" certificate in the keychain
 #      (Xcode › Settings › Accounts › Manage Certificates › + › Developer ID Application).
@@ -31,7 +31,9 @@ scripts/zip-app.sh dist Phosphor.app Phosphor-mac.zip
 spctl -a -t exec -vv dist/Phosphor.app
 
 # The installer: the stapled app inside, the disk image signed and notarized too.
-DMG=dist/Phosphor-mac.dmg
+VER=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/phosphor/Cargo.toml | head -1)
+DMG=dist/Phosphor-$VER-macOS.dmg
+rm -f dist/Phosphor-*-macOS.dmg dist/Phosphor-mac.dmg
 scripts/make-dmg.sh dist/Phosphor.app "$DMG"
 codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
 xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait

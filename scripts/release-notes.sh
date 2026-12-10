@@ -17,7 +17,8 @@ echo
 echo "## Install"
 case "$VER" in
   0.[0-3].*|0.4.0) echo "**Mac (Apple silicon):** download Phosphor-mac.zip, unzip, drag Phosphor to Applications and open it. It's signed and notarized by Apple, so it opens without warnings." ;;
-  *) echo "**Mac (Apple silicon):** download Phosphor-mac.dmg, open it and drag Phosphor onto Applications (or unzip Phosphor-mac.zip). It's signed and notarized by Apple, so it opens without warnings." ;;
+  0.4.*|0.5.[0-4]*|0.5.5[0-3]) echo "**Mac (Apple silicon):** download Phosphor-mac.dmg, open it and drag Phosphor onto Applications (or unzip Phosphor-mac.zip). It's signed and notarized by Apple, so it opens without warnings." ;;
+  *) echo "**Mac (Apple silicon):** download Phosphor-$VER-macOS.dmg, open it and drag Phosphor onto Applications (or unzip Phosphor-mac.zip). It's signed and notarized by Apple, so it opens without warnings." ;;
 esac
 case "$VER" in
   0.2.[0-9]|0.2.[1-4][0-9]) ;;
