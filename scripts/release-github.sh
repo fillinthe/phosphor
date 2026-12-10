@@ -17,7 +17,10 @@ scripts/release-notes.sh "$VER" >/dev/null || { echo "Add a '## $VER (date)' sec
 # Intel Mac. Builds still running
 # are waited for (up to two hours); a failed one stops the release. ALLOW_FAILED_BUILDS=1 skips this.
 if [ "${ALLOW_FAILED_BUILDS:-}" != 1 ]; then
-  for w in windows.yml linux.yml mac-intel.yml; do
+  # (Not GitHub's Windows build when our own PC makes it, see `_local/windows-build` below: it is the slowest.)
+  WAIT_FOR="windows.yml linux.yml mac-intel.yml"
+  [ -x _local/windows-build ] && [ -z "${WINDOWS_FROM_CI:-}" ] && WAIT_FOR="linux.yml mac-intel.yml"
+  for w in $WAIT_FOR; do
     waited=0
     until [ -n "$(bash scripts/ci-run.sh "$w" --success)" ]; do
       RUN=$(bash scripts/ci-run.sh "$w" || true)  # (a network hiccup: look again next minute, not end silently)
@@ -75,8 +78,22 @@ git push -f origin "$TAG"
 ASSETS="dist/Phosphor-mac.zip${DMG:+ $DMG}"
 # The Windows build of the newest code commit (docs-only commits don't build; see paths-ignore in windows.yml).
 CODE_SHA=$(git log -1 --format=%H -- . ':(exclude)docs' ':(exclude)*.md')
-WIN_RUN=$(bash scripts/windows-run.sh --success || true)
-if [ -z "$WIN_RUN" ] && [ "${ALLOW_NO_WINDOWS:-}" != 1 ]; then
+# Built on a PC of our own when `_local/windows-build <commit> <folder>` is there (a script kept out of the
+# repository; about 15 minutes against GitHub's 45): the same steps as windows.yml, the zip and the installer.
+WIN_RUN=""
+WIN_LOCAL=""
+if [ -x _local/windows-build ] && [ -z "${WINDOWS_FROM_CI:-}" ]; then
+  rm -rf dist/win && mkdir -p dist/win
+  if _local/windows-build "$CODE_SHA" dist/win; then
+    WIN_LOCAL=1
+    ASSETS="$ASSETS dist/win/Phosphor-windows.zip dist/win/Phosphor-windows-setup.exe"
+    echo "Adding the Windows build made on our own PC"
+  else
+    echo "The Windows build on our own PC failed: taking GitHub's instead." >&2
+  fi
+fi
+[ -n "$WIN_LOCAL" ] || WIN_RUN=$(bash scripts/windows-run.sh --success || true)
+if [ -z "$WIN_LOCAL" ] && [ -z "$WIN_RUN" ] && [ "${ALLOW_NO_WINDOWS:-}" != 1 ]; then
   ANY=$(bash scripts/windows-run.sh || true)
   if [ -n "$ANY" ]; then
     echo "The Windows build of this code (run $ANY) hasn't finished successfully yet: wait for it, then release again (ALLOW_NO_WINDOWS=1 to publish Mac only)." >&2
