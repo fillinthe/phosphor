@@ -199,8 +199,31 @@ mod native {
         m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// An input error in the log: the first one, then at most a line every ten seconds saying how many more there
+    /// were. A sound card that drops blocks reports it for every block: 57 lines in six seconds filled a crash
+    /// report's whole session log, and what the program had been doing was gone from it (report 2026-12-10).
     fn log_input_error(e: cpal::Error) {
-        log::warn!("audio input: {e}");
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        static SKIPPED: AtomicU64 = AtomicU64::new(0);
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        // (Whole seconds since the first error, plus one so that 0 means "none logged yet".)
+        let now = START.get_or_init(std::time::Instant::now).elapsed().as_secs() + 1;
+        let last = LAST.load(Ordering::Relaxed);
+        if !input_error_due(last, now) {
+            SKIPPED.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        LAST.store(now, Ordering::Relaxed);
+        match SKIPPED.swap(0, Ordering::Relaxed) {
+            0 => log::warn!("audio input: {e}"),
+            n => log::warn!("audio input: {e} ({n} more like it since the last line)"),
+        }
+    }
+
+    /// Whether an input error gets a line: the first one (`last` 0), then one every ten seconds.
+    fn input_error_due(last: u64, now: u64) -> bool {
+        last == 0 || now >= last + 10
     }
 
     /// An input stream of `T` samples handed on as floats (-1..1), in a buffer kept between calls (sized once, for
@@ -692,6 +715,13 @@ mod native {
 
     #[cfg(test)]
     mod ring_tests {
+        #[test]
+        fn input_errors_get_a_line_at_most_every_ten_seconds() {
+            assert!(super::input_error_due(0, 1), "the first one is logged");
+            assert!(!super::input_error_due(1, 1) && !super::input_error_due(1, 10), "the ones right after aren't");
+            assert!(super::input_error_due(1, 11), "ten seconds on, one line again");
+        }
+
         use super::*;
 
         /// The ring keeps only the newest `RING_LEN` samples and never grows past the size it was made with (the
