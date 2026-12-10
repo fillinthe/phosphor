@@ -1049,6 +1049,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The update check after the repository moves to another GitHub owner: GitHub answers the old addresses with
+    /// a 301 to the new ones (then its usual 302 to the file). Run against a repository that HAS moved, through the
+    /// same calls the updater makes. Needs the internet: `cargo test -p phosphor moved_repository -- --ignored`.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn a_moved_repository_still_answers() {
+        // 1. The API check (`check`): ehttp with the updater's headers.
+        let mut req = ehttp::Request::get("https://api.github.com/repos/fillinthe/unreal-videoshare/releases");
+        req.headers = ehttp::Headers::new(&[("User-Agent", "Phosphor"), ("Accept", "application/vnd.github+json")]);
+        let r = ehttp::fetch_blocking(&req).expect("the API answers");
+        println!("MOVED api: status {} ok {} final {}", r.status, r.ok, r.url);
+        assert!(r.ok, "the API's 301 is followed (HTTP {})", r.status);
+        let list: serde_json::Value = serde_json::from_str(r.text().unwrap_or("")).expect("JSON");
+        let first = serde_json::to_string(&list[0]).unwrap();
+        let rel = parse_release(&first).unwrap().expect("a release");
+        println!("MOVED api: newest listed {} at {}", rel.version, rel.page);
+        // 2. The fallback (`check`, when the API fails): follow a release page and read the version from where it
+        // lands. The landing address names the NEW owner.
+        let mut req = ehttp::Request::get("https://github.com/fillinthe/unreal-videoshare/releases/tag/v0.2.0");
+        req.headers = ehttp::Headers::new(&[("User-Agent", "Phosphor")]);
+        let r = ehttp::fetch_blocking(&req).expect("the page answers");
+        println!("MOVED page: status {} final {} version {:?}", r.status, r.url, version_from_url(&r.url));
+        assert!(r.ok && !r.url.contains("/fillinthe/"), "landed on the new owner's page: {}", r.url);
+        assert_eq!(version_from_url(&r.url).as_deref(), Some("0.2.0"));
+        // 3. The download (`fetch`: the system's curl) from the OLD address.
+        let to = std::env::temp_dir().join(format!("phosphor-moved-{}.zip", std::process::id()));
+        let progress = Arc::new(Mutex::new(String::new()));
+        fetch("https://github.com/fillinthe/unreal-videoshare/releases/download/v0.2.0/VideoShare-0.2.0.zip", &to, None, &progress).expect("the download follows 301 then 302");
+        let size = std::fs::metadata(&to).map(|m| m.len()).unwrap_or(0);
+        let _ = std::fs::remove_file(&to);
+        println!("MOVED download: {size} bytes");
+        assert!(size > 10_000, "a whole file came ({size} bytes)");
+    }
+
     #[test]
     fn version_from_the_latest_redirect() {
         assert_eq!(version_from_url("https://github.com/fillinthe/phosphor/releases/tag/v0.2.42").as_deref(), Some("0.2.42"));
