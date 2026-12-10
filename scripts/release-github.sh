@@ -122,11 +122,13 @@ if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
     # (The app as people get it: unpacked from the download.)
     FREEZE="/tmp/phosphor-freeze-$$"
     ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE && mkdir -p $FREEZE"
-    scp -q -o BatchMode=yes dist/Phosphor-mac.zip scripts/freeze-check.sh scripts/panel-check.sh scripts/slow-quit-check.sh "$FREEZE_HOST:$FREEZE/"
+    scp -q -o BatchMode=yes dist/Phosphor-mac.zip scripts/freeze-check.sh scripts/panel-check.sh scripts/slow-quit-check.sh scripts/click-sweep.sh "$FREEZE_HOST:$FREEZE/"
     # Twice: the freeze needs macOS to miss a redraw, which it doesn't do on every run.
-    if ! ssh -o BatchMode=yes "$FREEZE_HOST" "cd $FREEZE && ditto -xk Phosphor-mac.zip . && sh panel-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh slow-quit-check.sh $FREEZE/Phosphor.app/Contents/MacOS/Phosphor"; then
+    # Then the click sweep (scripts/click-sweep.sh): every menu opened and its fields clicked, and a real mouse click
+    # on every button of every panel, in a window and in full screen (owner, 2026-12-10: "test ALL button clicks").
+    if ! ssh -o BatchMode=yes "$FREEZE_HOST" "cd $FREEZE && ditto -xk Phosphor-mac.zip . && sh panel-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh freeze-check.sh Phosphor.app/Contents/MacOS/Phosphor && sh slow-quit-check.sh $FREEZE/Phosphor.app/Contents/MacOS/Phosphor && sh click-sweep.sh $FREEZE/Phosphor.app/Contents/MacOS/Phosphor menus && sh click-sweep.sh $FREEZE/Phosphor.app/Contents/MacOS/Phosphor window && sh click-sweep.sh $FREEZE/Phosphor.app/Contents/MacOS/Phosphor full"; then
       ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true
-      echo "The panel or freeze check didn't pass on the other Mac: nothing published." >&2
+      echo "The panel, freeze or click check didn't pass on the other Mac: nothing published." >&2
       exit 1
     fi
     ssh -o BatchMode=yes "$FREEZE_HOST" "rm -rf $FREEZE" || true

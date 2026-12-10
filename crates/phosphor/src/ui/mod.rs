@@ -3,7 +3,7 @@
 
 #![allow(unused_imports)]
 
-use eframe::egui::{self, Color32, ComboBox, RichText, Sense, Slider, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, RichText, Sense, Slider, Stroke, StrokeKind};
 use egui_phosphor::regular as icon;
 use phosphor_engine::{BlendMode, ControlTarget, EffectState, FitMode, LayerState, MASTER_ID, Mapping, ModSource, Modulation, ParamMod, SourceSpec, TransitionKind, shaders};
 use serde::{Deserialize, Serialize};

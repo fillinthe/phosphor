@@ -320,6 +320,7 @@ impl<'a> MenuButton<'a> {
         content: impl FnOnce(&mut Ui) -> R,
     ) -> (Response, Option<InnerResponse<R>>) {
         let response = self.button.ui(ui);
+        crate::probe::menu_button(response.id); // PHOSPHOR PATCH (the click probe)
         let mut config = self.config.unwrap_or_else(|| MenuConfig::find(ui));
         config.bar = false;
         let inner = Popup::menu(&response)
@@ -384,6 +385,7 @@ impl<'a> SubMenuButton<'a> {
         }
         let response = self.button.ui(ui);
         ui.style_mut().visuals.widgets.inactive = inactive;
+        crate::probe::menu_button(response.id); // PHOSPHOR PATCH (the click probe)
 
         let popup_response = self.sub_menu.show(ui, &response, content);
 
@@ -522,6 +524,8 @@ impl SubMenu {
             });
 
         if let Some(popup_response) = &popup_response {
+            // PHOSPHOR PATCH: the click probe reads how this submenu closes (`probe.rs`).
+            crate::probe::popup(id, popup_response.response.layer_id, menu_config.close_behavior == PopupCloseBehavior::CloseOnClick);
             // If no child sub menu is open means we must be the deepest child sub menu.
             let is_deepest_submenu = MenuState::is_deepest_open_sub_menu(ui.ctx(), id);
 
@@ -543,6 +547,8 @@ impl SubMenu {
             let clicked_inside = is_deepest_submenu
                 && !submenu_button_clicked
                 && response.ctx.input(|i| i.pointer.any_click())
+                // PHOSPHOR PATCH: a click on a field or slider inside never closes it.
+                && !response.ctx.clicked_a_field()
                 && hover_pos.is_some_and(|pos| popup_response.response.interact_rect.contains(pos));
 
             let click_close = match menu_config.close_behavior {

@@ -13,6 +13,13 @@ impl PhosphorApp {
             self.state.send_output_to(d);
             return;
         }
+        // The click sweep first (`click_probe.rs`): the run's own time starts when it's done.
+        if run.rebuilt {
+            if self.click_probe(ctx) {
+                return;
+            }
+        }
+        let Some(run) = &mut self.bench else { return };
         let started = *run.started.get_or_insert(now);
         // `--open-outputs`: every output's window, once the project is final.
         if run.rebuilt && std::mem::take(&mut run.cfg.open_outputs) {

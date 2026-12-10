@@ -9,6 +9,7 @@ impl PhosphorApp {
         // Rendering offline, the show runs on the render's clock (a frame at a time, never ahead of real time).
         let now = self.state.offline.as_ref().map_or(wall, |o| o.now());
 
+        super::window_fit::keep_on_screen(&ctx);
         if !self.lock.active {
             self.handle_dropped_files(&ctx);
             self.handle_opened_files();

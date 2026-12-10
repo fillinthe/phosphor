@@ -413,6 +413,7 @@ mod painter;
 mod pass_state;
 pub(crate) mod placer;
 pub mod plugin;
+pub mod probe;
 pub mod response;
 mod sense;
 pub mod style;

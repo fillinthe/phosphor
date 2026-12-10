@@ -4,6 +4,12 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/fillinthe/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.54 (2026-12-10)
+- Menus stay open when you click a field, a number or a slider inside them. A right-click menu used to close the moment you clicked into one: an OSC address, a MIDI channel or number under Map to…, a slider's exact value.
+- Mapping by hand (right-click › Map to…): the MIDI CC / MIDI Note / OSC list no longer closes the whole menu when you click it, and the menu stays open until you press Map or click outside it. Lists inside menus open as a submenu everywhere.
+- Windows and Linux: the window always opens whole on its screen. On a 1080p screen it could open reaching below the bottom edge, with the status bar out of reach until it was moved or maximized.
+- Mac: a new install window in the disk image, now named Phosphor-0.5.54-macOS.dmg.
+
 ## 0.5.53 (2026-12-09)
 - Mac, full screen: the area tabs and top-bar buttons always take clicks. When the pointer touched the top of the screen, macOS's title bar slid down over them and took every click; the top bar now moves below it while it's there.
 - Windows: with the Phosphor window minimized, the show and its output windows keep their full frame rate (they dropped to about 9 fps).

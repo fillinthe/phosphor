@@ -91,7 +91,8 @@ pub(crate) fn learn_items(ui: &mut egui::Ui, target: &ControlTarget) {
     });
     let sources = mapped_sources(ui, target);
     let mapped = (!sources.is_empty()).then(|| sources.join(", "));
-    ui.menu_button(crate::ui::menu_label(icon::PLUG, if mapped.is_some() { "Mapped" } else { "Map to…" }, mapped), |ui| {
+    // (A field menu: it stays open while the kind, channel and number are set; Map or a click outside closes it.)
+    crate::ui::field_menu(ui, crate::ui::menu_label(icon::PLUG, if mapped.is_some() { "Mapped" } else { "Map to…" }, mapped), |ui| {
         ui.set_min_width(300.0);
         hint(ui, "Type an input by hand (or use Listen above):");
         let id = egui::Id::new(("map_draft", format!("{target:?}")));

@@ -564,6 +564,8 @@ impl<'a> Popup<'a> {
         } = self;
 
         if kind != PopupKind::Tooltip {
+            // PHOSPHOR PATCH: the click probe's menu pass reads which menus are open (`probe.rs`).
+            crate::probe::popup(id, LayerId::new(kind.order(), id), close_behavior == PopupCloseBehavior::CloseOnClick);
             ctx.pass_state_mut(|fs| {
                 fs.layers
                     .entry(layer_id)
@@ -605,7 +607,8 @@ impl<'a> Popup<'a> {
         });
 
         // If the popup was just opened with a click, we don't want to immediately close it again.
-        let close_click = was_open_last_frame && ctx.input(|i| i.pointer.any_click());
+        // PHOSPHOR PATCH: a click on a field or slider inside never closes it (`Context::clicked_a_field`).
+        let close_click = was_open_last_frame && ctx.input(|i| i.pointer.any_click()) && !ctx.clicked_a_field();
 
         let closed_by_click = match close_behavior {
             PopupCloseBehavior::CloseOnClick => close_click,

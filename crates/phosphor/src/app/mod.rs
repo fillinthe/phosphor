@@ -41,6 +41,8 @@ mod step_fires;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod beat_match;
 mod bench_run;
+mod click_probe;
+mod window_fit;
 mod cues;
 mod setlist;
 pub(crate) use cues::format_tc;
@@ -1504,6 +1506,9 @@ impl eframe::App for PhosphorApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             println!("MINIMIZED at {at:.1} s");
         }
+        // The click sweep (`click_probe.rs`): what the window got, and the menu pass's own clicks.
+        click_probe::watch(raw);
+        raw.events.extend(click_probe::take_events(ctx.cumulative_pass_nr()));
         bench_drag(run, ctx, raw);
         // `--clicks`: the next one whose time has come (one a frame).
         if let Some((at, when)) = run.cfg.clicks.first().cloned()

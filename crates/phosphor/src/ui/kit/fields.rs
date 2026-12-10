@@ -3,27 +3,92 @@
 use crate::ui::*;
 
 /// A drop-down `width` wide (plus its arrow) that moves to the next line of a wrapping row when it won't fit.
-pub(crate) fn dropdown(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, width: f32) -> egui::ComboBox {
-    make_room(ui, width + ui.spacing().icon_width + ui.spacing().button_padding.x * 2.0);
-    // Cut short at its width: a long choice (a layer named after a long file) made the drop-down, then the whole
-    // panel, wider, so a grid beside it jumped between 3 and 4 columns (owner, 2026-11-14: interfaces must not shift).
-    egui::ComboBox::from_id_salt(id).width(width).truncate()
+/// Inside a menu it's a submenu of the choices instead: egui keeps one pop-up open per window, so a drop-down's list
+/// opened inside a menu replaced the menu and both vanished (bug reports 2026-11-21 "I can't touch the language
+/// icon", 2026-12-10 the MIDI CC / Note list in a column's Map menu). Every drop-down goes through here, so none
+/// can do that again.
+pub(crate) fn dropdown(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, width: f32) -> Dropdown {
+    if !egui::containers::menu::is_in_menu(ui) {
+        make_room(ui, width + ui.spacing().icon_width + ui.spacing().button_padding.x * 2.0);
+    }
+    dropdown_here(ui, id, width)
 }
 
-/// Pick one from a list: a drop-down, or inside a menu a submenu of the choices. egui keeps one pop-up open per window,
-/// so a drop-down's list opened inside a menu replaced the menu and both vanished (bug report 2026-11-21: "I can't
-/// touch the language icon"; the same for Render › Format / fps and a cue's laser looks). `items` draws the choices
-/// (`pick_item` / `pick_value`). Use this (or `choice_combo`) for every pick-one list that can sit in a menu.
-pub(crate) fn pick_list<R>(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, selected: impl Into<String>, width: f32, items: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
-    if egui::containers::menu::is_in_menu(ui) {
-        let (response, _) = egui::containers::menu::SubMenuButton::new(selected.into()).ui(ui, |ui| {
-            ui.set_min_width(width);
-            egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.6).show(ui, items)
-        });
-        response
-    } else {
-        dropdown(ui, id, width).selected_text(selected.into()).show_ui(ui, items).response
+/// `dropdown` where the row is (no move to the next line: for one sized to the room that's left).
+pub(crate) fn dropdown_here(ui: &egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, width: f32) -> Dropdown {
+    let in_menu = egui::containers::menu::is_in_menu(ui);
+    // Cut short at its width: a long choice (a layer named after a long file) made the drop-down, then the whole
+    // panel, wider, so a grid beside it jumped between 3 and 4 columns (owner, 2026-11-14: interfaces must not shift).
+    Dropdown { combo: egui::ComboBox::from_id_salt(id).width(width).truncate(), in_menu, text: egui::WidgetText::default(), width, height: None, fields: false }
+}
+
+/// What `dropdown` makes: a drop-down, or in a menu a submenu (see there).
+pub(crate) struct Dropdown {
+    combo: egui::ComboBox,
+    in_menu: bool,
+    text: egui::WidgetText,
+    width: f32,
+    height: Option<f32>,
+    fields: bool,
+}
+
+impl Dropdown {
+    pub(crate) fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
+        self.text = text.into();
+        self
     }
+
+    /// The list's height at most.
+    pub(crate) fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// As wide as `width` exactly, its words not cut short.
+    pub(crate) fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self.combo = self.combo.width(width);
+        self
+    }
+
+    /// The list has a field in it (a search box): as a submenu it stays open on a click inside.
+    pub(crate) fn with_fields(mut self) -> Self {
+        self.fields = true;
+        self
+    }
+
+    pub(crate) fn show_ui<R>(self, ui: &mut egui::Ui, items: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<Option<R>> {
+        if !self.in_menu {
+            let combo = self.combo.selected_text(self.text);
+            return match self.height {
+                Some(h) => combo.height(h),
+                None => combo,
+            }
+            .show_ui(ui, items);
+        }
+        use egui::containers::menu::{MenuConfig, SubMenuButton};
+        let max = self.height.unwrap_or(ui.ctx().content_rect().height() * 0.6);
+        let mut button = SubMenuButton::new(self.text.text().to_string());
+        if self.fields {
+            button = button.config(MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+        }
+        let (response, inner) = button.ui(ui, |ui| {
+            ui.set_min_width(self.width);
+            egui::ScrollArea::vertical().max_height(max).show(ui, items).inner
+        });
+        // A choice picked: the list goes, like a drop-down's (in a menu that stays open on clicks it stayed up).
+        let picked = inner.as_ref().is_some_and(|i| i.response.contains_pointer()) && ui.input(|i| i.pointer.primary_released()) && !ui.ctx().clicked_a_field();
+        if picked && !self.fields {
+            egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = None);
+        }
+        egui::InnerResponse::new(inner.map(|i| i.inner), response)
+    }
+}
+
+/// Pick one from a list: a drop-down, or inside a menu a submenu of the choices (`dropdown` does both). `items`
+/// draws the choices (`pick_item` / `pick_value`).
+pub(crate) fn pick_list<R>(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, selected: impl Into<String>, width: f32, items: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
+    dropdown(ui, id, width).selected_text(selected.into()).show_ui(ui, items).response
 }
 
 /// A one-line text field: `hint` shows while it's empty; `width` None = the room there is.

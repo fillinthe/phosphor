@@ -81,8 +81,8 @@ pub(crate) fn param_slider(ui: &mut egui::Ui, values: &mut Vec<f32>, mods: &mut 
 /// A setting's menu exactly as wide as the room left in its row, its text cut short (whole in the list). A menu
 /// as wide as its longest name made the row wider than the panel, and egui then lays every row under it out that
 /// wide: the Inspector's buttons on the right (remove, up / down) went out of sight (bug report 2026-11-14, Windows).
-fn fitted_combo(ui: &egui::Ui, id: impl std::hash::Hash + std::fmt::Debug) -> egui::ComboBox {
-    egui::ComboBox::from_id_salt(id).width((ui.available_width() - ui.spacing().item_spacing.x).max(40.0)).truncate()
+fn fitted_combo(ui: &egui::Ui, id: impl std::hash::Hash + std::fmt::Debug) -> crate::ui::Dropdown {
+    crate::ui::dropdown_here(ui, id, (ui.available_width() - ui.spacing().item_spacing.x).max(40.0))
 }
 
 /// The `~` button next to a control: opens the modulation editor; lit when a signal is attached.

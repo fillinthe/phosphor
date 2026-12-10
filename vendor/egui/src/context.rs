@@ -503,6 +503,10 @@ impl ContextImpl {
                 &viewport.input,
                 self.memory.interaction_mut(),
             );
+            // PHOSPHOR PATCH: the click probe (`probe.rs`) reads what a click reached, in the main window.
+            if crate::probe::on() && viewport.input.raw.viewport_id == ViewportId::ROOT {
+                crate::probe::record(&mut viewport.interact_widgets);
+            }
         }
 
         // Ensure we register the background area so panels and background ui can catch clicks:
@@ -1577,10 +1581,74 @@ impl Context {
             }
         });
 
+        // PHOSPHOR PATCH: the click probe names the widgets it reports.
         #[cfg(not(debug_assertions))]
-        {
-            _ = (self, id, make_info);
+        if crate::probe::on() {
+            self.write(|ctx| ctx.viewport().this_pass.widgets.set_info(id, make_info()));
         }
+    }
+
+    /// PHOSPHOR PATCH: this pass's click landed on a field, a slider or a number to drag (a widget that takes drags
+    /// too). Such a click never closes the menu the widget is in: a menu that closes on any click closed the moment
+    /// its field was clicked to type in it (report 2026-12-10, the Map menu's channel and number).
+    pub fn clicked_a_field(&self) -> bool {
+        if crate::probe::old_menus() {
+            return false;
+        }
+        self.write(|ctx| {
+            let viewport = ctx.viewports.entry(ctx.viewport_id()).or_default();
+            // (A handle that only takes drags is never "clicked": pressed and let go without moving, its drag ends.)
+            let iw = &viewport.interact_widgets;
+            iw.drag_stopped.is_some() || iw.clicked.and_then(|id| viewport.prev_pass.widgets.get(id)).is_some_and(|w| w.sense.senses_drag())
+        })
+    }
+
+    /// PHOSPHOR PATCH: every widget of this window's last pass that takes clicks or drags, each with a point where
+    /// egui's own hit test gives it the click (`probe.rs`).
+    ///
+    /// `snap` moves a point to the nearest place a mouse can be put (whole mouse units); a point only counts when
+    /// the places a unit beside it reach the widget too, where there is such a point (thin divider lines cross).
+    pub fn probe_targets(&self, snap: &dyn Fn(Pos2) -> Pos2) -> Vec<crate::probe::Target> {
+        self.write(|ctx| {
+            let radius = ctx.memory.options.style().interaction.interact_radius;
+            let viewport = ctx.viewports.entry(ctx.viewport_id()).or_default();
+            let screen = viewport.input.content_rect();
+            let widgets = &viewport.prev_pass.widgets;
+            let mut layers: Vec<LayerId> = widgets.layer_ids().filter(|l| ctx.memory.areas().is_interactable(*l)).collect();
+            layers.sort_by(|&a, &b| ctx.memory.areas().compare_order(a, b));
+            let to_global = &ctx.memory.to_global;
+            let mut out = Vec::new();
+            for &layer in &layers {
+                for w in widgets.get_layer(layer) {
+                    let (click, drag) = (w.sense.senses_click(), w.sense.senses_drag());
+                    if !w.enabled || !(click || drag) {
+                        continue;
+                    }
+                    let rect = to_global.get(&layer).map_or(w.interact_rect, |t| *t * w.interact_rect).intersect(screen);
+                    if !rect.is_positive() || rect.width() < 2.0 || rect.height() < 2.0 {
+                        continue;
+                    }
+                    // The middle first, then a grid: a card's middle is often one of its own buttons.
+                    let mut tries = vec![rect.center()];
+                    for iy in 0..7 {
+                        for ix in 0..7 {
+                            tries.push(rect.lerp_inside(crate::vec2((ix as f32 + 0.5) / 7.0, (iy as f32 + 0.5) / 7.0)));
+                        }
+                    }
+                    let reaches = |p: Pos2| {
+                        let hits = crate::hit_test::hit_test(widgets, &layers, to_global, p, radius);
+                        if click { hits.click.is_some_and(|h| h.id == w.id) } else { hits.drag.is_some_and(|h| h.id == w.id) }
+                    };
+                    let tries: Vec<Pos2> = tries.into_iter().map(snap).filter(|&p| reaches(p)).collect();
+                    let around = [crate::vec2(1.0, 0.0), crate::vec2(-1.0, 0.0), crate::vec2(0.0, 1.0), crate::vec2(0.0, -1.0)];
+                    let point = tries.iter().copied().find(|&p| around.iter().all(|&d| reaches(p + d))).or(tries.first().copied());
+                    let label = widgets.info(w.id).map(|i| i.description()).unwrap_or_default();
+                    let kind = widgets.info(w.id).map(|i| i.typ);
+                    out.push(crate::probe::Target { id: w.id, layer, rect, point, click, drag, label, kind });
+                }
+            }
+            out
+        })
     }
 
     /// Get a full-screen painter for a new or existing layer

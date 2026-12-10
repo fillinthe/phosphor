@@ -13,7 +13,7 @@ pub(crate) fn target_picker(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + s
         if current.is_some() { "(removed)".into() } else { "Pick what to control…".into() }
     });
     let mut picked = None;
-    ComboBox::from_id_salt(id).width(width).selected_text(text).height(320.0).show_ui(ui, |ui| {
+    crate::ui::dropdown(ui, id, width).with_fields().selected_text(text).height(320.0).show_ui(ui, |ui| {
         let (q, _) = crate::ui::search_field(ui, id, "Search…", width.max(200.0));
         for (t, name) in targets.iter().filter(|(_, n)| q.is_empty() || n.to_lowercase().contains(&q)) {
             if crate::ui::pick_item(ui, current == Some(t), name).clicked() {
