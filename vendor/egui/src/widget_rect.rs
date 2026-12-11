@@ -195,6 +195,19 @@ impl WidgetRects {
                 existing.enabled |= widget_rect.enabled;
 
                 if existing.layer_id == widget_rect.layer_id {
+                    // PHOSPHOR PATCH: an index that no longer points at this widget in its layer is found again
+                    // (or the widget added back) instead of panicking: "index out of bounds: the len is 8 but the
+                    // index is 85" here ended Phosphor on Windows twice in a minute (report #322, 0.5.57). Re-apply
+                    // on upgrade.
+                    if layer_widgets.get(*idx_in_layer).is_none_or(|w| w.id != existing.id) {
+                        *idx_in_layer = match layer_widgets.iter().position(|w| w.id == existing.id) {
+                            Some(i) => i,
+                            None => {
+                                layer_widgets.push(*existing);
+                                layer_widgets.len() - 1
+                            }
+                        };
+                    }
                     if move_to_top {
                         layer_widgets.remove(*idx_in_layer);
                         shift_layer_index_after = Some(*idx_in_layer);
@@ -229,5 +242,47 @@ impl WidgetRects {
 
     pub fn info(&self, id: Id) -> Option<&WidgetInfo> {
         self.infos.get(&id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Order;
+
+    fn rect(id: &str, layer: LayerId) -> WidgetRect {
+        WidgetRect {
+            id: Id::new(id),
+            parent_id: Id::NULL,
+            layer_id: layer,
+            rect: Rect::from_min_size(crate::pos2(0.0, 0.0), crate::vec2(10.0, 10.0)),
+            interact_rect: Rect::from_min_size(crate::pos2(0.0, 0.0), crate::vec2(10.0, 10.0)),
+            sense: Sense::click(),
+            enabled: true,
+        }
+    }
+
+    /// PHOSPHOR PATCH: a widget whose remembered place in its layer went stale is found again, not a panic (#322).
+    #[test]
+    fn a_stale_place_in_a_layer_is_found_again() {
+        let layer = LayerId::new(Order::Middle, Id::new("layer"));
+        let mut rects = WidgetRects::default();
+        for name in ["a", "b", "c"] {
+            rects.insert(layer, rect(name, layer), InteractOptions::default());
+        }
+        // Make "c"'s place point past the end, and "b"'s at another widget.
+        rects.by_id.get_mut(&Id::new("c")).unwrap().0 = 85;
+        rects.by_id.get_mut(&Id::new("b")).unwrap().0 = 0;
+        rects.insert(layer, rect("c", layer), InteractOptions::default());
+        rects.insert(layer, rect("b", layer), InteractOptions { move_to_top: true });
+        let order: Vec<Id> = rects.get_layer(layer).map(|w| w.id).collect();
+        assert_eq!(order, vec![Id::new("a"), Id::new("c"), Id::new("b")]);
+        for (i, id) in order.iter().enumerate() {
+            assert_eq!(rects.order(*id), Some((layer, i)));
+        }
+        // A widget missing from its layer's list altogether is added back.
+        rects.by_layer.get_mut(&layer).unwrap().retain(|w| w.id != Id::new("a"));
+        rects.insert(layer, rect("a", layer), InteractOptions::default());
+        assert!(rects.get_layer(layer).any(|w| w.id == Id::new("a")));
     }
 }

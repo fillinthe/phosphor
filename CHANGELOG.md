@@ -4,6 +4,10 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.58 (2026-12-11)
+- Fixes a crash where Phosphor could close by itself while you used the interface ("index out of bounds" in the
+  problem report, seen on Windows).
+
 ## 0.5.57 (2026-12-11)
 
 - Mapping: a picture or movie put on a slice now shows whole and unstretched by itself. Before, a picture that
