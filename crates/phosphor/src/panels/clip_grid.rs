@@ -238,22 +238,48 @@ fn picked_columns_key() -> egui::Id {
     egui::Id::new("clip_columns_picked")
 }
 
-/// The column headers kept in sight while the rows scroll under them: drawn above the grid's scroll area (`grid_id`),
-/// following its sideways scroll. Returns the sideways offset the grid should take this frame (to bring the playing
-/// column into sight), if any.
-pub(crate) fn sticky_headers(ui: &mut egui::Ui, grid_id: egui::Id, grid: &Grid, head_w: f32, out: &mut RowOut) -> Option<f32> {
-    let state = egui::scroll_area::State::load(ui.ctx(), grid_id);
-    let x = state.map_or(0.0, |s| s.offset.x);
+/// Temp data: how far sideways a panel's clip grid is scrolled (`grid_scrolled` writes it, the headers read it).
+fn grid_x_key(panel: egui::Id) -> egui::Id {
+    panel.with("clip_grid_x")
+}
+
+/// A panel's clip grid tells its headers how far sideways it is scrolled now (call after showing the grid's scroll
+/// area, with the offset it returned).
+pub(crate) fn grid_scrolled(ui: &egui::Ui, x: f32) {
+    let key = grid_x_key(ui.id());
+    let was = ui.ctx().data(|d| d.get_temp::<f32>(key)).unwrap_or(0.0);
+    if was != x {
+        ui.ctx().data_mut(|d| d.insert_temp(key, x));
+        // The headers were drawn before the grid this frame: once more, so they never trail it.
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The column headers kept in sight while the rows scroll under them: drawn above the grid's scroll area, following
+/// its sideways scroll (what `grid_scrolled` said: asking egui for the scroll area's state by id found nothing, and
+/// the headers stood still, report #308). Returns the sideways offset the grid should take this frame (to bring the
+/// playing column into sight), if any.
+pub(crate) fn sticky_headers(ui: &mut egui::Ui, grid: &Grid, head_w: f32, out: &mut RowOut) -> Option<f32> {
+    let x = ui.ctx().data(|d| d.get_temp::<f32>(grid_x_key(ui.id()))).unwrap_or(0.0);
     // "Playing: column N" asked to bring it into sight: the grid scrolls there (the headers follow it).
     let want = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new(SCROLL_TO_LIVE))).unwrap_or(false);
     let step = grid.cell.x + ui.spacing().item_spacing.x;
     let target = want.then(|| grid.live.iter().position(|l| *l)).flatten().map(|c| (head_w + ui.spacing().item_spacing.x + c as f32 * step - ui.available_width() / 2.0 + grid.cell.x / 2.0).max(0.0));
+    // The grid loses its up-and-down scroll bar's width, so it scrolls that much further than the headers could:
+    // room after the last header keeps them over their columns at the far end.
+    let bar = &ui.spacing().scroll;
+    let tail = bar.bar_inner_margin + bar.bar_width + bar.bar_outer_margin;
     egui::ScrollArea::horizontal()
-        .id_salt(("clip_headers", grid_id))
+        .id_salt("clip_headers")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .scroll_source(egui::scroll_area::ScrollSource::NONE)
         .horizontal_scroll_offset(target.unwrap_or(x))
-        .show(ui, |ui| column_headers(ui, grid, head_w, out));
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                column_headers(ui, grid, head_w, out);
+                ui.add_space(tail);
+            });
+        });
     target
 }
 

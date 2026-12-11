@@ -3,6 +3,20 @@
 use super::*;
 
 pub(crate) fn control(ui: &mut egui::Ui, st: &mut State) {
+    // The mappings keep their own part of the panel, made taller or shorter by dragging the line above them, and
+    // the settings scroll in what's left (report #308: under all the settings the list had a sliver of room).
+    let h = ui.available_height();
+    egui::Panel::bottom("control_mappings")
+        .resizable(true)
+        .default_size((h * 0.5).max(160.0))
+        .size_range(90.0..=(h - 60.0).max(90.0))
+        .frame(egui::Frame::NONE.inner_margin(egui::Margin { top: 6, ..Default::default() }))
+        .show(ui, |ui| mappings_editor(ui, st));
+    super::scrolled(ui, "control_settings", |ui| settings(ui, st));
+}
+
+/// Everything above the mappings: ports, the phone, takeover, feedback, timecode, links and the monitor.
+fn settings(ui: &mut egui::Ui, st: &mut State) {
     let control = &mut st.control;
     crate::ui::heading(ui, "MIDI");
     if control.midi_ports.is_empty() {
@@ -191,9 +205,6 @@ pub(crate) fn control(ui: &mut egui::Ui, st: &mut State) {
     }
     super::links::links(ui, st);
     monitor(ui, st);
-    ui.separator();
-
-    mappings_editor(ui, st);
 }
 
 /// The MIDI / OSC monitor: every message as it comes in (newest at the bottom), what it's mapped to, pause / clear.
@@ -294,6 +305,9 @@ pub(super) fn where_is(comp: &phosphor_engine::Composition, target: &ControlTarg
 
 /// Every controller mapping, editable: Listen for a new input, retype or re-listen an input, pick
 /// the target, set the range, switch on/off, delete. A live meter shows each input as it moves.
+/// How wide a mapping's row is laid out at the least: switch, input, meter, control, range and Delete on one line.
+const MAPPING_ROW_W: f32 = 820.0;
+
 fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
     use crate::app::ListenFor;
     let mut show: Option<(Tab, Option<u64>, Option<u64>)> = None;
@@ -330,7 +344,7 @@ fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
         }
     }
     let listening = control.listen_source;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         crate::ui::heading(ui, "Mappings");
         hint(ui, format!("{}", comp.control_maps.len()));
         let clashing = comp.mapping_clashes().iter().filter(|(a, b)| !a.is_empty() || !b.is_empty()).count();
@@ -408,7 +422,10 @@ fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
     let last = control.last.as_ref().map(|m| (m.source.clone(), m.value));
     let q = map_search.to_lowercase();
     let mut remove = None;
-    crate::ui::column_scroll(ui).auto_shrink(false).show(ui, |ui| {
+    // Sideways too: a row wider than the panel is scrolled to, never cut off (report #308).
+    egui::ScrollArea::both().id_salt("mappings_list").auto_shrink(false).show(ui, |ui| {
+        // Room for a whole row on one line (in a narrow panel its parts wrapped under each other and got cut).
+        ui.set_min_width(MAPPING_ROW_W.max(ui.available_width()));
         if comp.control_maps.is_empty() && map_draft.is_none() {
             crate::ui::empty_note(ui, &format!("None yet. Press Listen and move a control, or right-click any slider or button {} Listen, or use MAP in the top bar.", icon::ARROW_RIGHT));
         }
@@ -416,18 +433,19 @@ fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
         let clashes = comp.mapping_clashes();
         let says: Vec<Option<String>> = clashes.iter().map(|(input, control)| clash_text(comp, &targets, input, control)).collect();
         egui::Grid::new("mappings").num_columns(6).striped(true).spacing([6.0, 3.0]).show(ui, |ui| {
+            // (Plain rows, not wrapping ones: in a grid cell a wrapping row breaks after every part.)
             for (i, m) in comp.control_maps.iter_mut().enumerate() {
                 let name = targets.iter().find(|(t, _)| *t == m.target).map_or("(removed)", |(_, n)| n.as_str());
                 if !q.is_empty() && !name.to_lowercase().contains(&q) && !m.source.label().to_lowercase().contains(&q) {
                     continue;
                 }
-                crate::ui::toolbar(ui, |ui| {
+                ui.horizontal(|ui| {
                     crate::ui::toggle(ui, &mut m.enabled, "").on_hover_text("On / off");
                     if let Some(said) = says.get(i).cloned().flatten() {
                         ui.label(RichText::new(icon::WARNING).color(crate::theme::WARN)).on_hover_text(said);
                     }
                 });
-                crate::ui::toolbar(ui, |ui| {
+                ui.horizontal(|ui| {
                     source_editor(ui, ("map_source", i), &mut m.source);
                     let relisten = *listen_for == Some(ListenFor::Replace(i)) && control.listen_source;
                     if crate::ui::pick_item(ui, relisten, icon::EAR).on_hover_text("Listen again for this mapping's input").clicked() {
@@ -444,7 +462,7 @@ fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
                     fill.set_width(r.width() * v.clamp(0.0, 1.0));
                     ui.painter().rect_filled(fill, 2.0, accent());
                 }
-                crate::ui::toolbar(ui, |ui| {
+                ui.horizontal(|ui| {
                     if let Some(t) = target_picker(ui, ("map_target", i), &targets, Some(&m.target), 220.0) {
                         m.target = t;
                     }
@@ -453,7 +471,7 @@ fn mappings_editor(ui: &mut egui::Ui, st: &mut State) {
                         show = place;
                     }
                 });
-                crate::ui::toolbar(ui, |ui| {
+                ui.horizontal(|ui| {
                     range_editor(ui, &mut m.range);
                     value_fx_menu(ui, &mut m.fx, true);
                 });

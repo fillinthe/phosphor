@@ -4,6 +4,11 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.56 (2026-12-11)
+- Clips: the column buttons (▷ 1, 2, 3…) now move with the grid when you scroll it sideways, so each stays over its own column. They stood still before, and far columns had the wrong buttons over them.
+- MIDI / OSC: the mappings have their own part of the panel. Drag the line above them to make the list taller or shorter; the settings above scroll in what's left.
+- MIDI / OSC: each mapping stays on one line and the list scrolls sideways, so nothing in a row is cut off in a narrow panel.
+
 ## 0.5.55 (2026-12-11)
 - Keyboard shortcuts you can change: Edit › Keyboard Shortcuts… lists every menu command with a search box. Click a command's key and press the new one; a key another command already has is refused with that command's name and a "Use it here instead" choice. Clear takes a key away, Reset brings one back, Reset all brings them all back. The menus and tooltips show your keys.
 - Vietnamese (Tiếng Việt) joins the languages (sun menu › Language).
