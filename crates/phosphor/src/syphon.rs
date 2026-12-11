@@ -27,11 +27,35 @@ fn load() -> bool {
             let c = std::ffi::CString::new(path.to_string_lossy().as_bytes()).unwrap();
             // SAFETY: loading a framework image; its Objective-C classes register themselves.
             if !unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL) }.is_null() {
+                no_icon_lookups();
                 return AnyClass::get(c"SyphonMetalServer").is_some();
             }
         }
         false
     })
+}
+
+/// Syphon's list of sources looks up the icon of each source's app on the main thread, every time any Syphon app
+/// on the computer announces, changes or leaves (`-[NSDictionary pimpedVersionForSyphon]`, called from the
+/// directory's notification handlers; the directory is made as the framework loads). That lookup reads the app's
+/// file from the disk and can take seconds: the whole interface and the show stood still for 5 s at a time with OBS
+/// publishing on a busy Mac (sampled 2026-12-11: main thread in `-[NSRunningApplication icon]` > `getattrlist`), and
+/// the freezes reported that day (#319, #323) have the same shape. Phosphor never shows those icons, so the
+/// lookup is replaced by one that hands the description back as it is.
+fn no_icon_lookups() {
+    extern "C-unwind" fn as_it_is(this: *mut AnyObject, _cmd: objc2::runtime::Sel) -> *mut AnyObject {
+        this
+    }
+    let Some(method) = AnyClass::get(c"NSDictionary").and_then(|c| c.instance_method(objc2::sel!(pimpedVersionForSyphon))) else {
+        log::warn!("Syphon: the icon lookup wasn't found to switch off");
+        return;
+    };
+    // SAFETY: the replacement has the method's own shape (an object in, an object out, nothing owned changes hands:
+    // the original returns `self` or an autoreleased copy), and it is set once, as the framework loads.
+    unsafe {
+        let imp: objc2::runtime::Imp = std::mem::transmute(as_it_is as extern "C-unwind" fn(*mut AnyObject, objc2::runtime::Sel) -> *mut AnyObject);
+        objc2::ffi::method_setImplementation(method as *const objc2::runtime::Method as *mut _, imp);
+    }
 }
 
 struct Server {
@@ -188,13 +212,20 @@ fn descriptions() -> Vec<Retained<AnyObject>> {
     }
 }
 
+/// Is this app name Phosphor's own? The installed app is named "Phosphor VJ", a build run from `target/` "phosphor":
+/// only the second was left out, so the installed app listed its own output as a source (seen 2026-12-11).
+fn is_phosphor(app: &str) -> bool {
+    let app = app.trim().to_ascii_lowercase();
+    app == "phosphor" || app == "phosphor vj"
+}
+
 /// Syphon sources from other apps (Phosphor's own outputs are left out to avoid feedback loops).
 pub fn servers() -> Vec<ServerInfo> {
     let (Some(name_key), Some(app_key)) = (key(c"SyphonServerDescriptionNameKey"), key(c"SyphonServerDescriptionAppNameKey")) else { return Vec::new() };
     descriptions()
         .iter()
         .map(|d| ServerInfo { app: dict_string(d, &app_key), name: dict_string(d, &name_key) })
-        .filter(|s| !s.app.eq_ignore_ascii_case("phosphor"))
+        .filter(|s| !is_phosphor(&s.app))
         .collect()
 }
 
@@ -277,5 +308,16 @@ impl SyphonClient {
         let texture = unsafe { device.create_texture_from_hal::<wgpu::hal::api::Metal>(hal, &desc, wgpu::TextureUses::RESOURCE) };
         *self.last.borrow_mut() = Some((address, texture.clone()));
         Some(texture)
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    #[test]
+    fn phosphors_own_outputs_are_told_by_either_name() {
+        assert!(super::is_phosphor("Phosphor VJ"));
+        assert!(super::is_phosphor("phosphor"));
+        assert!(!super::is_phosphor("OBS"));
+        assert!(!super::is_phosphor("Phosphor Remote"));
     }
 }

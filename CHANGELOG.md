@@ -4,9 +4,13 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
-## 0.5.58 (2026-12-11)
+## 0.5.59 (2026-12-11)
+- Mac: fixes stalls and freezes while another app publishes Syphon (OBS, for one). Each time a Syphon app came, went
+  or changed, the whole interface and the show could stand still for seconds, long enough on a busy Mac for Phosphor
+  to count as frozen and restart itself.
 - Fixes a crash where Phosphor could close by itself while you used the interface ("index out of bounds" in the
   problem report, seen on Windows).
+- Mac: Phosphor no longer lists its own Syphon output among the Syphon sources.
 
 ## 0.5.57 (2026-12-11)
 
