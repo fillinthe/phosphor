@@ -190,6 +190,7 @@ impl PhosphorApp {
                 texture_generation: 0,
                 layer_textures: HashMap::new(),
                 picture_sizes: HashMap::new(),
+                whole_pending: Vec::new(),
                 stats: Stats::new(now),
                 output: Arc::new(Mutex::new(std::collections::HashMap::new())),
                 output_textures: HashMap::new(),

@@ -1007,13 +1007,17 @@ fn input_view(
         if !is_sel {
             continue;
         }
-        // Corners resize (keeping the opposite corner), the center moves.
+        // Corners resize (keeping the opposite corner), the center moves. Shift (or the Keep proportions lock; Shift
+        // then frees it, as in Photoshop) keeps the region's proportions.
+        let keep = super::mapping::keeps_proportions(ui.ctx()) != ui.input(|i| i.modifiers.shift);
         let [x0, y0, w, h] = s.input;
         let corners = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)];
         for (i, (cx, cy)) in corners.iter().enumerate() {
             let mut d = [0.0, 0.0];
             point_handle(ui, ui.id().with(("in_corner", s.id, i)), to_screen(*cx, *cy), frame, color, false, &mut d);
-            if d != [0.0, 0.0] {
+            if d != [0.0, 0.0] && keep {
+                s.input = super::mapping::resize_keeping(s.input, i, d);
+            } else if d != [0.0, 0.0] {
                 let (mut l, mut t, mut rr, mut b) = (x0, y0, x0 + w, y0 + h);
                 match i {
                     0 => (l, t) = (l + d[0], t + d[1]),

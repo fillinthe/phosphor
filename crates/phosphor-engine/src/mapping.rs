@@ -1723,11 +1723,27 @@ impl Surface {
     /// becomes the part of the canvas that picture covers when its layer is fitted whole (`whole_picture_region`),
     /// and the slice takes that region's proportions (`match_picture_shape`). The caller sets the layer to Fit.
     pub fn show_whole_picture(&mut self, picture: (u32, u32), canvas: (u32, u32), output: (u32, u32)) {
-        self.input = whole_picture_region(picture, canvas);
+        self.show_region(whole_picture_region(picture, canvas), canvas, output, true);
+    }
+
+    /// Shows `region` of its picture (x, y, width, height in 0..1); with `reshape` the slice also takes that
+    /// region's proportions, so nothing is stretched.
+    pub fn show_region(&mut self, region: [f32; 4], canvas: (u32, u32), output: (u32, u32), reshape: bool) {
+        self.input = region;
         if let Some(m) = &mut self.mesh {
             m.input.clear();
         }
-        self.match_picture_shape(canvas, output);
+        if reshape {
+            self.match_picture_shape(canvas, output);
+        }
+    }
+
+    /// Still the straight rectangle it was made as: no corner pulled, no mesh, bend, line or 3D model. Reshaping it
+    /// undoes nobody's lining up.
+    pub fn is_plain_rectangle(&self) -> bool {
+        let c = &self.corners;
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        self.mesh.is_none() && self.bend.is_none() && self.line.is_none() && self.model.is_none() && near(c[0][1], c[1][1]) && near(c[2][1], c[3][1]) && near(c[0][0], c[3][0]) && near(c[1][0], c[2][0])
     }
 
     /// Takes `other`'s look (opacity, soft edges, edge curve, color, blend, shape), not its place or source.

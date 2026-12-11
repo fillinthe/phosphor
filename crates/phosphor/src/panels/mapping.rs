@@ -1046,6 +1046,24 @@ mod slice_drop_tests {
     use super::*;
 
     #[test]
+    fn an_input_region_keeps_its_shape_while_resized() {
+        // The bottom-right corner pulled out and a little down: the top-left stays, the shape is kept.
+        let r = resize_keeping([0.2, 0.2, 0.4, 0.2], 2, [0.2, 0.01]);
+        assert!((r[0] - 0.2).abs() < 1e-6 && (r[1] - 0.2).abs() < 1e-6 && (r[2] - 0.6).abs() < 1e-5 && (r[3] - 0.3).abs() < 1e-5, "{r:?}");
+        // The top-left corner pulled in: the bottom-right stays.
+        let r = resize_keeping([0.2, 0.2, 0.4, 0.2], 0, [0.2, 0.0]);
+        assert!((r[0] + r[2] - 0.6).abs() < 1e-5 && (r[1] + r[3] - 0.4).abs() < 1e-5 && (r[2] / r[3] - 2.0).abs() < 1e-4, "{r:?}");
+        // It stops at the picture's edge with its shape whole.
+        let r = resize_keeping([0.5, 0.5, 0.4, 0.2], 2, [0.9, 0.9]);
+        assert!(r[0] + r[2] <= 1.0 + 1e-5 && r[1] + r[3] <= 1.0 + 1e-5 && (r[2] / r[3] - 2.0).abs() < 1e-4, "{r:?}");
+        // The sliders: width set, height follows; neither passes the whole picture.
+        assert_eq!(size_keeping((0.4, 0.2), (0.8, 0.2)), (0.8, 0.4));
+        let (w, h) = size_keeping((0.4, 0.8), (0.9, 0.8));
+        assert!(h <= 1.0 + 1e-6 && (w / h - 0.5).abs() < 1e-4, "{w} {h}");
+        assert_eq!(size_keeping((0.4, 0.2), (0.4, 0.2)), (0.4, 0.2));
+    }
+
+    #[test]
     fn drops_put_things_on_the_slice() {
         let mut comp = phosphor_engine::Composition::default();
         let base = comp.add_layer().id;
@@ -1308,17 +1326,62 @@ pub(crate) fn surface_settings(ui: &mut egui::Ui, s: &mut phosphor_engine::mappi
         ui.horizontal(|ui| {
             Level::range(&mut s.input[1], 0.0, 1.0, "Y").default(0.0).show(ui);
         });
+        let (w, h) = (s.input[2], s.input[3]);
         ui.horizontal(|ui| {
             Level::range(&mut s.input[2], 0.05, 1.0, "Width").default(1.0).show(ui);
         });
         ui.horizontal(|ui| {
             Level::range(&mut s.input[3], 0.05, 1.0, "Height").default(1.0).show(ui);
         });
+        let mut keep = keeps_proportions(ui.ctx());
+        if keep {
+            (s.input[2], s.input[3]) = size_keeping((w, h), (s.input[2], s.input[3]));
+        }
         crate::ui::toolbar(ui, |ui| {
+            if toggle(ui, &mut keep, label(icon::LOCK, "Keep proportions")).on_hover_text("The region keeps its shape while you resize it, here and by its corners in the Input view. Holding Shift while you drag a corner does the same (or frees it while this is on)").changed() {
+                ui.ctx().data_mut(|d| d.insert_persisted(egui::Id::new(KEEP_PROPORTIONS), keep));
+            }
             toggle(ui, &mut s.flip[0], label(icon::ARROWS_LEFT_RIGHT, "Flip")).on_hover_text("Mirror the picture left to right (rear projection)");
             toggle(ui, &mut s.flip[1], label(icon::ARROWS_DOWN_UP, "Flip")).on_hover_text("Turn the picture upside down (both flips = a ceiling-hung projector)");
         });
     });
+}
+
+const KEEP_PROPORTIONS: &str = "phosphor_input_keep_proportions";
+
+/// The Keep proportions lock of the input region (one switch for every slice, remembered).
+pub(crate) fn keeps_proportions(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.get_persisted::<bool>(egui::Id::new(KEEP_PROPORTIONS))).unwrap_or(false)
+}
+
+/// A region's size after one of its sides was set (`now`), the other side following so the shape `was` is kept;
+/// both stay within the picture.
+pub(crate) fn size_keeping(was: (f32, f32), now: (f32, f32)) -> (f32, f32) {
+    let k = if (now.0 - was.0).abs() > 1e-6 {
+        now.0 / was.0.max(1e-6)
+    } else if (now.1 - was.1).abs() > 1e-6 {
+        now.1 / was.1.max(1e-6)
+    } else {
+        return now;
+    };
+    let k = k.min(1.0 / was.0.max(1e-6)).min(1.0 / was.1.max(1e-6));
+    (was.0 * k, was.1 * k)
+}
+
+/// An input region (x, y, width, height in 0..1) after corner `corner` (top-left, top-right, bottom-right,
+/// bottom-left) was dragged by `d`, its shape kept: the opposite corner stays, the bigger pull decides the size, and
+/// it stops at the picture's edge.
+pub(crate) fn resize_keeping(input: [f32; 4], corner: usize, d: [f32; 2]) -> [f32; 4] {
+    let [x, y, w, h] = input;
+    let (left, top) = (corner == 0 || corner == 3, corner < 2);
+    // The corner that stays, and how far the picture reaches from it.
+    let (ax, ay) = (if left { x + w } else { x }, if top { y + h } else { y });
+    let (room_x, room_y) = (if left { ax } else { 1.0 - ax }, if top { ay } else { 1.0 - ay });
+    let (nw, nh) = (if left { w - d[0] } else { w + d[0] }, if top { h - d[1] } else { h + d[1] });
+    let k = (nw / w.max(1e-6)).max(nh / h.max(1e-6));
+    let k = k.min(room_x / w.max(1e-6)).min(room_y / h.max(1e-6)).max(0.02 / w.min(h).max(1e-6));
+    let (w2, h2) = (w * k, h * k);
+    [if left { ax - w2 } else { ax }, if top { ay - h2 } else { ay }, w2, h2]
 }
 
 /// A mask's settings: invert, smooth curve, soft edge.
@@ -1394,6 +1457,7 @@ pub(crate) fn picture_sources(comp: &phosphor_engine::Composition, except_output
 }
 
 pub(crate) fn surface_source(ui: &mut egui::Ui, s: &mut phosphor_engine::mapping::Surface, layers: &mut [phosphor_engine::LayerState], groups: &mut [phosphor_engine::LayerGroup], outputs: &[(u64, String)]) {
+    let before = s.layer;
     crate::ui::field(ui, "Shows", |ui| {
         let current = s.layer.map_or("Whole composition".into(), |id| match outputs.iter().find(|(o, _)| *o == id) {
             Some((_, name)) => name.clone(),
@@ -1432,6 +1496,10 @@ pub(crate) fn surface_source(ui: &mut egui::Ui, s: &mut phosphor_engine::mapping
             crate::ui::toggle(ui, &mut g.in_mix, "Also in the mix").on_hover_text(tip);
         }
     });
+    // A layer just picked: all of its picture, unstretched (once its size is known).
+    if s.layer != before && s.layer.is_some() {
+        crate::app::whole_picture::ask(ui.ctx(), s.id);
+    }
 }
 
 /// The edited output's mapping as an SVG drawing, or shapes from one as masks.

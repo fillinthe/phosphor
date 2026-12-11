@@ -111,7 +111,9 @@ impl PhosphorApp {
             got
         }) {
             crate::panels::apply_slice_drop(&mut self.state.comp, sid, what);
+            self.state.whole_picture_soon(sid, now);
         }
+        self.state.run_whole_pictures(&ctx, now);
         // A slice asked for a picture or movie of its own.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(sid) = ctx.data_mut(|d| d.remove_temp::<u64>(egui::Id::new(crate::panels::PICK_SLICE_FILE))) {

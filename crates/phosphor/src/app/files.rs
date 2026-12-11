@@ -241,6 +241,7 @@ impl PhosphorApp {
                         let path = p.to_string_lossy().to_string();
                         let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().to_string());
                         st.comp.show_file_on_slice(sid, &name, crate::media::spec_for_path(&path));
+                        st.whole_picture_soon(sid, now);
                     }
                 }
                 Purpose::StageBackdrop => {
@@ -648,6 +649,7 @@ impl PhosphorApp {
                 let aspect = 16.0 / 9.0;
                 if let Some(sid) = st.comp.add_slice_with_file(oid, at, aspect, &media::clip_name(name), media::spec_for(name, path.clone())) {
                     st.selected_surface = Some(sid);
+                    crate::app::whole_picture::ask(ctx, sid);
                     made += 1;
                 }
             }

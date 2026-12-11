@@ -75,6 +75,7 @@ mod timeline;
 mod timecode_out;
 mod recovery;
 mod readbacks;
+pub(crate) mod whole_picture;
 pub(crate) use readbacks::ReadFor;
 mod render;
 #[cfg(target_os = "macos")]
@@ -360,6 +361,8 @@ pub struct State {
     /// The size of each layer's own picture (image or movie frame) for the layers a slice shows: what the Studio's
     /// "Whole picture" works from. Filled after each render.
     pub picture_sizes: HashMap<u64, (u32, u32)>,
+    /// Slices just given a picture, waiting for its size to show it whole (`whole_picture`): slice id, since when.
+    pub whole_pending: Vec<(u64, f64)>,
     pub stats: Stats,
     pub selected: Option<u64>,
     /// More layers selected with Shift / Cmd-click: edits to the selected layer go to these too (`run_multi_edit`).

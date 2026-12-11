@@ -6,10 +6,14 @@ What changed in each Phosphor release, newest first. Downloads are on the
 
 ## 0.5.57 (2026-12-11)
 
-- Mapping Studio: a new **Whole picture** button on a slice (Shape) shows all of the slice's picture with its own
-  proportions, nothing cut off and nothing stretched. One click sets the layer to Fit, the input region to the
-  picture and the slice to the picture's shape. Before, a picture that wasn't the canvas's shape (a tall or square
-  image on a 16:9 canvas) was cut at the top and bottom and took three settings in three places to show whole.
+- Mapping: a picture or movie put on a slice now shows whole and unstretched by itself. Before, a picture that
+  wasn't the canvas's shape (a tall or square image on a 16:9 canvas) came cut at the top and bottom, and the slice
+  started on only the middle of it. This happens when you pick a layer for a slice, choose "A file…", or drop a file
+  or input on it. A layer that's also in the mix keeps its own fit; a slice you have already warped keeps its shape.
+- Mapping Studio: a **Whole picture** button on a slice (Shape) does the same for a slice you already have: the
+  layer set to Fit, the input region on the picture, the slice in the picture's shape.
+- Input region: hold Shift while dragging a corner to keep its proportions, or switch on **Keep proportions**
+  (Input region) to keep them always; Shift then frees it.
 
 ## 0.5.56 (2026-12-11)
 - Clips: the column buttons (▷ 1, 2, 3…) now move with the grid when you scroll it sideways, so each stays over its own column. They stood still before, and far columns had the wrong buttons over them.
