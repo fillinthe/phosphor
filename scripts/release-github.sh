@@ -181,5 +181,20 @@ if ! bash scripts/check-downloads.sh "$CHECK"; then
   exit 1
 fi
 rm -rf "$CHECK"
-gh release create "$TAG" $ASSETS -R gworkshopapps/phosphor --title "Phosphor VJ $VER" --notes-file "$NOTES"
+# A draft first, each download sent on its own with retries (one upload timing out once lost a whole checked
+# release run), public only when every file is there.
+gh release create "$TAG" -R gworkshopapps/phosphor --draft --title "Phosphor VJ $VER" --notes-file "$NOTES"
+for a in $ASSETS; do
+  sent=0
+  for try in 1 2 3 4 5; do
+    if gh release upload "$TAG" "$a" -R gworkshopapps/phosphor --clobber; then sent=1; break; fi
+    echo "Sending $a again ($try)." >&2
+    sleep 10
+  done
+  if [ "$sent" != 1 ]; then
+    echo "Couldn't send $a: the release is still a draft, nothing published." >&2
+    exit 1
+  fi
+done
+gh release edit "$TAG" -R gworkshopapps/phosphor --draft=false --latest
 echo "Published $TAG. Running apps install it within the hour, and when they next open."
