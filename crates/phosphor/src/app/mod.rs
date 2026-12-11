@@ -357,6 +357,9 @@ pub struct State {
     texture_generation: u64,
     /// Per-layer thumbnail textures, keyed by layer id, with the size they were registered at.
     pub layer_textures: HashMap<u64, (egui::TextureId, (u32, u32))>,
+    /// The size of each layer's own picture (image or movie frame) for the layers a slice shows: what the Studio's
+    /// "Whole picture" works from. Filled after each render.
+    pub picture_sizes: HashMap<u64, (u32, u32)>,
     pub stats: Stats,
     pub selected: Option<u64>,
     /// More layers selected with Shift / Cmd-click: edits to the selected layer go to these too (`run_multi_edit`).

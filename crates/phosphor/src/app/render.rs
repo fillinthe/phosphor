@@ -165,6 +165,7 @@ impl PhosphorApp {
             texture,
             texture_generation,
             layer_textures,
+            picture_sizes,
             stats,
             output,
             mod_inputs,
@@ -594,6 +595,13 @@ impl PhosphorApp {
                         let id = renderer.register_native_texture(&rs.device, &t.view, linear);
                         layer_textures.insert(lid, (id, key));
                     }
+                }
+            }
+            // The layers slices show: their own pictures' sizes (the Studio's "Whole picture").
+            picture_sizes.clear();
+            for lid in comp.outputs.iter().flat_map(|o| o.mapping.layer_feeds()) {
+                if let Some(size) = engine.layer_picture_size(lid) {
+                    picture_sizes.insert(lid, size);
                 }
             }
             for o in &comp.outputs {

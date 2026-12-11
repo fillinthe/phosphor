@@ -16,6 +16,16 @@ pub use groups::SliceGroup;
 pub use shape_ops::{Combine, ShapeBox};
 pub use transform::{CanvasShape, ShapeTransform, TransformPart};
 
+/// The part of the canvas (x, y, width, height in 0..1) a picture of `picture` pixels covers when it's fitted whole
+/// and centered (`FitMode::Fit`): bars left and right for a narrow picture, above and below for a wide one.
+pub fn whole_picture_region(picture: (u32, u32), canvas: (u32, u32)) -> [f32; 4] {
+    let (pw, ph) = (picture.0.max(1) as f32, picture.1.max(1) as f32);
+    let (cw, ch) = (canvas.0.max(1) as f32, canvas.1.max(1) as f32);
+    let k = (cw / pw).min(ch / ph);
+    let (w, h) = ((pw * k / cw).min(1.0), (ph * k / ch).min(1.0));
+    [(1.0 - w) / 2.0, (1.0 - h) / 2.0, w, h]
+}
+
 /// A corner-pinned quad. Coordinates are output-space 0..1 with the origin at the top-left.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1709,6 +1719,17 @@ impl Surface {
         }
     }
 
+    /// Shows the whole of a picture of `picture` pixels with nothing cut off and nothing stretched: the input region
+    /// becomes the part of the canvas that picture covers when its layer is fitted whole (`whole_picture_region`),
+    /// and the slice takes that region's proportions (`match_picture_shape`). The caller sets the layer to Fit.
+    pub fn show_whole_picture(&mut self, picture: (u32, u32), canvas: (u32, u32), output: (u32, u32)) {
+        self.input = whole_picture_region(picture, canvas);
+        if let Some(m) = &mut self.mesh {
+            m.input.clear();
+        }
+        self.match_picture_shape(canvas, output);
+    }
+
     /// Takes `other`'s look (opacity, soft edges, edge curve, color, blend, shape), not its place or source.
     pub fn copy_look_from(&mut self, other: &Surface) {
         self.opacity = other.opacity;
@@ -2266,6 +2287,25 @@ mod shape_tests {
         s.match_picture_shape((1920, 1080), (1000, 1000));
         let w = s.corners[1][0] - s.corners[0][0];
         assert!((w - 0.4 * 960.0 / 1080.0).abs() < 1e-5, "{w}");
+    }
+
+    #[test]
+    fn a_slice_shows_the_whole_of_a_tall_picture() {
+        // Report #310: a 4247 x 3648 picture on a 1920 x 1080 canvas. Fitted whole it's 1257 px wide, bars each side.
+        let r = whole_picture_region((4247, 3648), (1920, 1080));
+        let wide = 1080.0 * 4247.0 / 3648.0 / 1920.0;
+        assert!((r[2] - wide).abs() < 1e-5 && (r[0] - (1.0 - wide) / 2.0).abs() < 1e-5 && r[1] == 0.0 && r[3] == 1.0, "{r:?}");
+        // A wide picture: bars above and below.
+        let r = whole_picture_region((4000, 1000), (1920, 1080));
+        assert!(r[0] == 0.0 && r[2] == 1.0 && (r[3] - 480.0 / 1080.0).abs() < 1e-5, "{r:?}");
+        // The slice comes out with the picture's proportions in output pixels, as tall as it was.
+        let mut s = Surface { id: 1, ..Default::default() };
+        s.corners = [[0.15, 0.15], [0.85, 0.15], [0.85, 0.85], [0.15, 0.85]];
+        s.input = [0.15, 0.15, 0.7, 0.7];
+        s.show_whole_picture((4247, 3648), (1920, 1080), (1920, 1080));
+        let (w, h) = ((s.corners[1][0] - s.corners[0][0]) * 1920.0, (s.corners[2][1] - s.corners[1][1]) * 1080.0);
+        assert!((w / h - 4247.0 / 3648.0).abs() < 1e-3, "{w} x {h}");
+        assert!((h - 0.7 * 1080.0).abs() < 1e-2);
     }
 }
 

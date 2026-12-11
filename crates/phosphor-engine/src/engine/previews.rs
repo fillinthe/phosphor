@@ -145,4 +145,15 @@ impl Engine {
     pub fn layer_thumbnail(&self, layer: u64) -> Option<&Target> {
         self.layers.get(&layer)?.thumbnail.as_ref()
     }
+
+    /// The size of a layer's own picture (its image or movie frame) before it's fitted to the canvas; None for a
+    /// layer with no picture of its own (generators, text, nothing loaded yet).
+    pub fn layer_picture_size(&self, layer: u64) -> Option<(u32, u32)> {
+        let t = match self.layers.get(&layer)?.media.as_ref()? {
+            Media::Rgba(t) | Media::Ayuv(t) => t,
+            Media::Nv12 { luma, .. } => luma,
+            Media::Compressed { target, .. } => target,
+        };
+        Some((t.width, t.height))
+    }
 }

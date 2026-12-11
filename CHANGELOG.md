@@ -4,6 +4,13 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.57 (2026-12-11)
+
+- Mapping Studio: a new **Whole picture** button on a slice (Shape) shows all of the slice's picture with its own
+  proportions, nothing cut off and nothing stretched. One click sets the layer to Fit, the input region to the
+  picture and the slice to the picture's shape. Before, a picture that wasn't the canvas's shape (a tall or square
+  image on a 16:9 canvas) was cut at the top and bottom and took three settings in three places to show whole.
+
 ## 0.5.56 (2026-12-11)
 - Clips: the column buttons (▷ 1, 2, 3…) now move with the grid when you scroll it sideways, so each stays over its own column. They stood still before, and far columns had the wrong buttons over them.
 - MIDI / OSC: the mappings have their own part of the panel. Drag the line above them to make the list taller or shorter; the settings above scroll in what's left.

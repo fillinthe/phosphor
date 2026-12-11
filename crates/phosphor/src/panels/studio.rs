@@ -1075,6 +1075,7 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
     let State {
         comp,
         selected_surface,
+        picture_sizes,
         #[cfg(not(target_arch = "wasm32"))]
         projectors,
         ..
@@ -1128,6 +1129,18 @@ pub(crate) fn properties(ui: &mut egui::Ui, st: &mut State) {
                     }
                     if s.line.is_none() && s.model.is_none() && crate::ui::small_command(ui, label(icon::FRAME_CORNERS, "Picture's shape")).on_hover_text("A straight rectangle with the picture's own proportions (no stretching), as tall as the slice is now").clicked() {
                         s.match_picture_shape(canvas, size);
+                    }
+                    // The whole of the layer's picture, nothing cut off or stretched (report #310: a tall picture on a
+                    // 16:9 canvas took three settings in three places).
+                    if let Some(picture) = s.layer.and_then(|id| picture_sizes.get(&id).copied())
+                        && s.line.is_none()
+                        && s.model.is_none()
+                        && crate::ui::small_command(ui, label(icon::IMAGE, "Whole picture")).on_hover_text("Show all of this slice's picture with its own proportions: nothing cut off, nothing stretched. Sets its layer to Fit, the input region to the picture, and the slice to the picture's shape (as tall as it is now)").clicked()
+                    {
+                        if let Some(l) = layers.iter_mut().find(|l| Some(l.id) == s.layer) {
+                            l.fit = phosphor_engine::FitMode::Fit;
+                        }
+                        s.show_whole_picture(picture, canvas, size);
                     }
                     help(ui, "Click a point on the canvas (or press Tab) to place it by number.");
                 });
