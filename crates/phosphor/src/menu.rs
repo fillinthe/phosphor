@@ -4,6 +4,8 @@
 use eframe::egui;
 use egui::Key;
 
+pub mod keys;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     NewProject,
@@ -88,6 +90,8 @@ pub enum Action {
     NewFromTemplate,
     /// Every saved project in one window.
     Projects,
+    /// Change the keys of the menu commands.
+    ShortcutKeys,
 }
 
 /// A menu action's name for mapping (`ControlTarget::Menu`): stable across runs ("AddLayer", "Quick(Surprise)").
@@ -175,6 +179,7 @@ pub const MENUS: &[(&str, &[Entry])] = &[
             S,
             I(A::Palette, "Command Palette…", Some((false, Key::K))),
             I(A::MapMode, "Map Mode (MIDI / OSC / Keys)", Some((true, Key::M))),
+            I(A::ShortcutKeys, "Keyboard Shortcuts…", None),
         ],
     ),
     (
@@ -263,16 +268,10 @@ pub fn shortcut_text(s: Shortcut) -> String {
     }
 }
 
-/// The shortcut of a menu action as words ("⌘B", "Ctrl+B"), or "" when it has none.
+/// The shortcut of a menu action as words ("⌘B", "Ctrl+B"), or "" when it has none: the key it has now
+/// (`keys::current`: yours if you changed it).
 pub fn shortcut_of(a: Action) -> String {
-    MENUS
-        .iter()
-        .flat_map(|(_, entries)| entries.iter())
-        .find_map(|e| match e {
-            Entry::Item(x, _, sc) if *x == a => Some(shortcut_text(*sc)),
-            _ => None,
-        })
-        .unwrap_or_default()
+    shortcut_text(keys::current(a))
 }
 
 /// The key held for shortcuts, as words: "⌘" on the Mac, "Ctrl" elsewhere ("Pinch or ⌘-scroll to zoom").
@@ -291,13 +290,21 @@ pub fn pressed(ctx: &egui::Context) -> Vec<Action> {
     // The Control Surface designer has its own Cmd+D (duplicate the selected widget).
     let designer = crate::panels::designer_owns_keys(ctx);
     let mut out = Vec::new();
+    // (A row of the Keyboard Shortcuts window is waiting for its keys.)
+    if keys::recording() {
+        return out;
+    }
     // Shift variants first, so ⇧⌘S isn't also read as ⌘S.
     for shift in [true, false] {
         for (_, entries) in MENUS {
             for e in entries.iter() {
-                let I(action, _, Some((s, key))) = e else { continue };
-                // Zoom keys are egui's own; text fields keep their own undo and Cmd+Backspace (delete to the line's start).
-                if *s != shift || matches!(action, A::ZoomIn | A::ZoomOut | A::ZoomReset) || (typing && matches!(action, A::Undo | A::Redo | A::DeleteLayer)) || (designer && matches!(action, A::DuplicateLayer)) {
+                let I(action, _, _) = e else { continue };
+                let Some((s, key)) = keys::current(*action) else { continue };
+                let (s, key) = (&s, &key);
+                // Zoom keys are egui's own; text fields keep their own undo, Cmd+Backspace (delete to the line's start)
+                // and Cmd+arrows, whichever command has those keys now; the designer keeps its Cmd+D.
+                let text_key = matches!(key, Key::Z | Key::Backspace | Key::Delete | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End);
+                if *s != shift || matches!(action, A::ZoomIn | A::ZoomOut | A::ZoomReset) || (typing && text_key) || (designer && !shift && *key == Key::D) {
                     continue;
                 }
                 let mods = if shift { egui::Modifiers::COMMAND | egui::Modifiers::SHIFT } else { egui::Modifiers::COMMAND };
@@ -320,28 +327,64 @@ pub mod native {
 
     use super::{Action, Entry, MENUS};
 
-    /// (No Backspace: the menu bar would take Cmd+Backspace from every text field. Delete Layer's shortcut is read
-    /// from the window instead, `pressed`.)
+    /// (No Backspace and no arrows: the menu bar would take Cmd+Backspace and Cmd+arrows from every text field.
+    /// Those shortcuts are read from the window instead, `pressed`.)
     fn code(key: egui::Key) -> Option<Code> {
         use eframe::egui::Key as K;
         Some(match key {
+            K::A => Code::KeyA,
             K::B => Code::KeyB,
+            K::C => Code::KeyC,
+            K::D => Code::KeyD,
+            K::E => Code::KeyE,
+            K::F => Code::KeyF,
+            K::G => Code::KeyG,
+            K::H => Code::KeyH,
+            K::I => Code::KeyI,
+            K::J => Code::KeyJ,
+            K::K => Code::KeyK,
+            K::L => Code::KeyL,
+            K::M => Code::KeyM,
             K::N => Code::KeyN,
             K::O => Code::KeyO,
-            K::S => Code::KeyS,
-            K::I => Code::KeyI,
-            K::E => Code::KeyE,
+            K::P => Code::KeyP,
             K::Q => Code::KeyQ,
-            K::Z => Code::KeyZ,
-            K::D => Code::KeyD,
-            K::G => Code::KeyG,
-            K::K => Code::KeyK,
             K::R => Code::KeyR,
-            K::J => Code::KeyJ,
-            K::M => Code::KeyM,
+            K::S => Code::KeyS,
+            K::T => Code::KeyT,
+            K::U => Code::KeyU,
+            K::V => Code::KeyV,
+            K::W => Code::KeyW,
+            K::X => Code::KeyX,
+            K::Y => Code::KeyY,
+            K::Z => Code::KeyZ,
+            K::Num0 => Code::Digit0,
+            K::Num1 => Code::Digit1,
+            K::Num2 => Code::Digit2,
+            K::Num3 => Code::Digit3,
+            K::Num4 => Code::Digit4,
+            K::Num5 => Code::Digit5,
+            K::Num6 => Code::Digit6,
+            K::Num7 => Code::Digit7,
+            K::Num8 => Code::Digit8,
+            K::Num9 => Code::Digit9,
+            K::F1 => Code::F1,
+            K::F2 => Code::F2,
+            K::F3 => Code::F3,
+            K::F4 => Code::F4,
+            K::F5 => Code::F5,
+            K::F6 => Code::F6,
+            K::F7 => Code::F7,
+            K::F8 => Code::F8,
+            K::F9 => Code::F9,
+            K::F10 => Code::F10,
+            K::F11 => Code::F11,
+            K::F12 => Code::F12,
             K::Equals => Code::Equal,
             K::Minus => Code::Minus,
-            K::Num0 => Code::Digit0,
+            K::Comma => Code::Comma,
+            K::Period => Code::Period,
+            K::Slash => Code::Slash,
             K::Enter => Code::Enter,
             _ => return None,
         })
@@ -358,6 +401,9 @@ pub mod native {
         let mut actions: Vec<Action> = Vec::new();
         let item = |a: Action, label: &str, sc: super::Shortcut, actions: &mut Vec<Action>| {
             actions.push(a);
+            // Your keys (none while a row of the Keyboard Shortcuts window waits for its own: the menu bar would
+            // take the press before the window saw it).
+            let sc = if a == Action::Quit { sc } else if super::keys::recording() { None } else { super::keys::current(a).or(sc.filter(|_| super::keys::name_of(a).is_none())) };
             let accel = sc.and_then(|(shift, k)| {
                 let mods = if shift { Modifiers::META | Modifiers::SHIFT } else { Modifiers::META };
                 code(k).map(|c| Accelerator::new(mods, c))

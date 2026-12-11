@@ -379,6 +379,7 @@ impl PhosphorApp {
         });
         self.detached_windows(&ctx);
         self.panel_browser(&ctx);
+        self.shortcut_keys_window(&ctx);
         crate::explorer::fx_browser_window(&ctx, &mut self.state);
         if !self.lock.active
             && let Some(cmd) = crate::explorer::palette(&ctx, &mut self.state)

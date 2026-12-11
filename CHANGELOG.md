@@ -4,6 +4,13 @@ What changed in each Phosphor release, newest first. Downloads are on the
 [releases page](https://github.com/gworkshopapps/phosphor/releases); Phosphor also finds and installs updates itself
 (Help › Check for Updates…).
 
+## 0.5.55 (2026-12-11)
+- Keyboard shortcuts you can change: Edit › Keyboard Shortcuts… lists every menu command with a search box. Click a command's key and press the new one; a key another command already has is refused with that command's name and a "Use it here instead" choice. Clear takes a key away, Reset brings one back, Reset all brings them all back. The menus and tooltips show your keys.
+- Vietnamese (Tiếng Việt) joins the languages (sun menu › Language).
+- Windows: the installer is now named Phosphor-0.5.55-Windows-setup.exe, and every release lists its downloads' checksums in SHA256SUMS.
+- A sound input that keeps failing no longer fills the log with the same line.
+- Phosphor's downloads and updates now come from github.com/gworkshopapps/phosphor. Copies already installed find their updates there by themselves.
+
 ## 0.5.54 (2026-12-10)
 - Menus stay open when you click a field, a number or a slider inside them. A right-click menu used to close the moment you clicked into one: an OSC address, a MIDI channel or number under Map to…, a slider's exact value.
 - Mapping by hand (right-click › Map to…): the MIDI CC / MIDI Note / OSC list no longer closes the whole menu when you click it, and the menu stays open until you press Map or click outside it. Lists inside menus open as a submenu everywhere.

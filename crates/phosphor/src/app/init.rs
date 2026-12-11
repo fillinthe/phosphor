@@ -46,6 +46,8 @@ impl PhosphorApp {
                 crate::project_files::refresh_copies(recent);
             }
         }
+        // Your own keys for the menu commands (PHOSPHOR_BENCH_KEYS='{"Save":"shift+K"}' for a bench).
+        crate::menu::keys::load(&std::env::var("PHOSPHOR_BENCH_KEYS").ok().or_else(|| stored(KEY_SHORTCUT_KEYS)).unwrap_or_default());
         // The interface language: as chosen, else the computer's (PHOSPHOR_LANG=de for a bench).
         let lang = std::env::var("PHOSPHOR_LANG").ok().or_else(|| stored(KEY_LANGUAGE)).map_or(crate::i18n::Lang::Auto, |c| crate::i18n::Lang::from_code(&c));
         crate::i18n::set_language(&cc.egui_ctx, lang);
@@ -422,6 +424,8 @@ impl PhosphorApp {
             native_recent: Vec::new(),
             #[cfg(target_os = "macos")]
             native_supporter: false,
+            native_keys: 0,
+            keys_window: Default::default(),
             title: String::new(),
             show_start: None,
             layouts,

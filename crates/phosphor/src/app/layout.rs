@@ -32,8 +32,9 @@ impl PhosphorApp {
     /// Rebuilds the macOS menu bar (the Layouts list changes when you save or delete one, Open Recent when a
     /// project is opened or saved).
     pub(crate) fn install_native_menu(&mut self) {
+        // (PHOSPHOR_BENCH_MENU_BAR=1: a bench with the menu bar too, for tests of its shortcuts with real keys.)
         #[cfg(target_os = "macos")]
-        if self.bench.is_none() {
+        if self.bench.is_none() || std::env::var("PHOSPHOR_BENCH_MENU_BAR").is_ok() {
             let panels: Vec<String> = Tab::ALL.iter().map(|t| t.title().to_string()).collect();
             let names = self.layouts.names();
             let layouts: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -42,6 +43,7 @@ impl PhosphorApp {
             self.native_menu = crate::menu::native::install(&panels, &layouts, &saved, &recent);
             self.native_recent.clone_from(&self.state.recent);
             self.native_supporter = crate::support::supporter();
+            self.native_keys = crate::menu::keys::changes();
         }
     }
 

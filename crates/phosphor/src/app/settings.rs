@@ -115,6 +115,7 @@ impl PhosphorApp {
             storage.set_string(KEY_CACHE_DAYS, crate::cache_store::days().to_string());
             storage.set_string(KEY_CACHE_GB, crate::media::clip_cache::cap_gb().to_string());
         }
+        storage.set_string(KEY_SHORTCUT_KEYS, crate::menu::keys::to_setting());
         storage.set_string(KEY_SEND_PROBLEMS, if self.state.bug.send_problems { "1" } else { "0" }.into());
         storage.set_string(KEY_PRIVACY_NOTICE, if self.state.bug.notice_seen { "1" } else { "0" }.into());
         #[cfg(not(target_arch = "wasm32"))]

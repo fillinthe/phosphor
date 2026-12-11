@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the release downloads the way people's computers unpack them, before (or after) they're published.
 # Usage: scripts/check-downloads.sh DIR      DIR holds the assets (any of them; missing ones are skipped):
-#   Phosphor-mac.zip  Phosphor-<version>-macOS.dmg (Phosphor-mac.dmg before 0.5.54)  Phosphor-mac-intel.zip  Phosphor-windows.zip  Phosphor-windows-setup.exe
+#   Phosphor-mac.zip  Phosphor-<version>-macOS.dmg (Phosphor-mac.dmg before 0.5.54)  Phosphor-mac-intel.zip  Phosphor-windows.zip  Phosphor-<version>-Windows-setup.exe  SHA256SUMS
 #   Phosphor-linux-arm64.tar.gz
 # or:    scripts/check-downloads.sh --release v0.5.0     downloads that release's assets first.
 # Exits 1 on any FAIL. Nothing from the downloads is run except the Apple Silicon app's --version (CHECK_RUN=0 skips).
@@ -129,9 +129,10 @@ check_windows() {
   done
   [[ -z "$missing" ]] && ok "Windows zip: every DLL it names is beside it or part of Windows" || bad "Windows zip: DLLs not in the folder:$(echo "$missing" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
   [[ -z "$runtime" ]] && ok "Windows zip: needs no Visual C++ runtime install" || bad "Windows zip: needs the Visual C++ runtime, which a fresh Windows lacks:$(echo "$runtime" | tr ' ' '\n' | sort -u | tr '\n' ' ')"
-  local setup="$DIR/Phosphor-windows-setup.exe"
-  if [[ -f "$setup" ]]; then
-    echo "Phosphor-windows-setup.exe"
+  # (Phosphor-<version>-Windows-setup.exe; Phosphor-windows-setup.exe up to 0.5.54.)
+  local setup; setup=$(ls "$DIR"/Phosphor-*-Windows-setup.exe "$DIR/Phosphor-windows-setup.exe" 2>/dev/null | head -1)
+  if [[ -n "$setup" && -f "$setup" ]]; then
+    echo "$(basename "$setup")"
     file -b "$setup" | grep -q 'PE32' && ok "Windows installer: a Windows program ($(du -h "$setup" | cut -f1 | tr -d ' '))" || bad "Windows installer: $(file -b "$setup")"
     if command -v 7z >/dev/null; then
       7z l "$setup" 2>/dev/null | grep -qi 'phosphor.exe' && ok "Windows installer: Phosphor.exe is packed in it"
@@ -165,6 +166,15 @@ check_dmg
 check_mac_zip Phosphor-mac-intel.zip "Intel Mac zip" "${INTEL_NOTARIZED:-1}" x86_64
 check_windows
 check_linux
+# The checksums people can check a download against (releases from 0.5.55).
+if [[ -f "$DIR/SHA256SUMS" ]]; then
+  echo "SHA256SUMS"
+  if (cd "$DIR" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1); then ok "SHA256SUMS: every listed download matches ($(grep -c . "$DIR/SHA256SUMS") files)"; else bad "SHA256SUMS: a download doesn't match its checksum"; fi
+  for f in "$DIR"/*; do
+    n=$(basename "$f")
+    [[ "$n" == SHA256SUMS ]] || grep -q "  $n\$" "$DIR/SHA256SUMS" || bad "SHA256SUMS: $n isn't listed"
+  done
+fi
 
 # The Apple Silicon app starts from where a download lands (marked as downloaded, outside /Applications).
 # A first launch shows macOS's "downloaded from the Internet" prompt, which waits while the screen is locked: skip it then

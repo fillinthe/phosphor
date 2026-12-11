@@ -22,8 +22,10 @@ case "$VER" in
 esac
 case "$VER" in
   0.2.[0-9]|0.2.[1-4][0-9]) ;;
-  *) echo
+  0.[0-4].*|0.5.[0-4]*|0.5.5[0-4]) echo
      echo "**Windows 10/11 (preview):** run Phosphor-windows-setup.exe (or unzip Phosphor-windows.zip anywhere and run Phosphor.exe). Windows warns once because the app isn't signed: **More info**, **Run anyway**." ;;
+  *) echo
+     echo "**Windows 10/11 (preview):** run Phosphor-$VER-Windows-setup.exe (or unzip Phosphor-windows.zip anywhere and run Phosphor.exe). Windows warns once because the app isn't signed: **More info**, **Run anyway**." ;;
 esac
 case "$VER" in
   0.[0-2].*|0.3.[01]) ;;

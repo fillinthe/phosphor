@@ -82,6 +82,7 @@ pub(crate) use render::publish_syphon;
 mod settings;
 mod areas;
 mod panel_browser;
+mod shortcut_keys;
 mod web_control;
 pub(crate) use web_control::web_badge;
 #[cfg(not(target_arch = "wasm32"))]
@@ -122,6 +123,7 @@ const KEY_UPDATE_AUTO: &str = "update_auto";
 /// Send crash reports by themselves ("1").
 /// "Send problem reports" ("0" = off; unset = on). (The old opt-in "send_crashes" key isn't read: on is the default now.)
 const KEY_SEND_PROBLEMS: &str = "send_problems";
+const KEY_SHORTCUT_KEYS: &str = "shortcut_keys";
 /// The one-time notice about what Phosphor sends by itself has been answered ("1").
 const KEY_PRIVACY_NOTICE: &str = "privacy_notice";
 /// The output movie sound plays on (empty = the default).
@@ -1351,6 +1353,9 @@ pub struct PhosphorApp {
     /// Whether the macOS menu bar was built for a paying account (no Donate item).
     #[cfg(target_os = "macos")]
     native_supporter: bool,
+    /// `menu::keys::changes` when the macOS menu bar was last built.
+    native_keys: u64,
+    keys_window: shortcut_keys::KeysWindow,
     title: String,
     /// Exported show: open its outputs on the first frames.
     show_start: Option<u32>,
@@ -1462,10 +1467,10 @@ fn bench_drag(run: &mut BenchRun, ctx: &egui::Context, raw: &mut egui::RawInput)
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("bench_drag_step"), step + 1));
 }
 
-impl eframe::App for PhosphorApp {
+impl PhosphorApp {
     /// Bench `--right-click x,y`: a real right-click (press + release) a second in (the panels are drawn), so a UI
     /// shot can show the menu it opens.
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn bench_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let Some(run) = self.bench.as_mut() else { return };
         // (Scripted input is for the main window, apart from keys meant for an output window: each window has its own.)
         let main = raw.viewport_id == egui::ViewportId::ROOT;
@@ -1535,6 +1540,16 @@ impl eframe::App for PhosphorApp {
         }
         run.cfg.right_click = None;
         println!("RIGHT_CLICK {at}");
+    }
+}
+
+impl eframe::App for PhosphorApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.bench_input(ctx, raw);
+        // A row of the Keyboard Shortcuts window waiting for its keys takes every key press.
+        if raw.viewport_id == egui::ViewportId::ROOT {
+            crate::menu::keys::capture(raw);
+        }
     }
 
     /// Runs every frame, and on its own while the control window is minimized or covered

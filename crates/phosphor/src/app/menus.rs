@@ -13,7 +13,7 @@ impl PhosphorApp {
         }
         // (Open Recent in the macOS menu bar follows the list.)
         #[cfg(target_os = "macos")]
-        if self.native_menu.is_some() && (self.native_recent != self.state.recent || self.native_supporter != crate::support::supporter()) {
+        if self.native_menu.is_some() && (self.native_recent != self.state.recent || self.native_supporter != crate::support::supporter() || self.native_keys != crate::menu::keys::changes()) {
             self.install_native_menu();
         }
         actions.extend(ctx.data_mut(|d| d.remove_temp::<Vec<crate::menu::Action>>(egui::Id::new(MENU_REQUEST))).unwrap_or_default());
@@ -164,6 +164,7 @@ impl PhosphorApp {
                 self.open_my_panel(page);
             }
             A::PanelBrowser => self.state.panel_browser = !self.state.panel_browser,
+            A::ShortcutKeys => self.keys_window.open = !self.keys_window.open,
             A::ZoomIn => ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).min(3.0)),
             A::ZoomOut => ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).max(0.5)),
             A::ZoomReset => ctx.set_zoom_factor(1.0),
@@ -531,7 +532,7 @@ impl PhosphorApp {
 
     /// One menu's items (shared by the menu bar and the folded ☰ menu); picked actions go into `clicked`.
     fn menu_entries(&mut self, ui: &mut egui::Ui, entries: &[crate::menu::Entry], clicked: &mut Vec<crate::menu::Action>) {
-        use crate::menu::{Action, Entry, shortcut_text};
+        use crate::menu::{Action, Entry};
         let can_undo = self.state.history.can_undo(&self.state.comp);
         let can_redo = self.state.history.can_redo();
         let has_layer = self.state.selected.is_some_and(|id| id != phosphor_engine::MASTER_ID && self.state.comp.layers.iter().any(|l| l.id == id));
@@ -542,7 +543,7 @@ impl PhosphorApp {
                     ui.separator();
                 }
                 Entry::Item(crate::menu::Action::Donate, ..) if crate::support::supporter() => {}
-                Entry::Item(a, label, sc) => {
+                Entry::Item(a, label, _) => {
                     let enabled = match a {
                         Action::Undo => can_undo,
                         Action::Redo => can_redo,
@@ -558,7 +559,7 @@ impl PhosphorApp {
                         Action::Ndi => format!("{}  ({})", crate::i18n::tr(label), crate::i18n::tr(if self.state.comp.ndi.enabled { "On" } else { "Off" })),
                         _ => label.to_string(),
                     };
-                    if crate::ui::menu_item(ui, enabled, text, shortcut_text(*sc)).clicked() {
+                    if crate::ui::menu_item(ui, enabled, text, crate::menu::shortcut_of(*a)).clicked() {
                         clicked.push(*a);
                         ui.close();
                     }

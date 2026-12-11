@@ -161,9 +161,20 @@ if [[ -z "${SKIP_FREEZE_CHECK:-}" ]]; then
     rm -rf "$FREEZE"
   fi
 fi
+# The Windows installer goes out with the version in its name (Phosphor-0.5.55-Windows-setup.exe), like the Mac
+# disk image; the builds make it as Phosphor-windows-setup.exe.
+if [ -f dist/win/Phosphor-windows-setup.exe ]; then
+  mv -f dist/win/Phosphor-windows-setup.exe "dist/win/Phosphor-$VER-Windows-setup.exe"
+  ASSETS=$(echo "$ASSETS" | sed "s|dist/win/Phosphor-windows-setup.exe|dist/win/Phosphor-$VER-Windows-setup.exe|")
+fi
 # Unpack every download the ways people's computers do and check it opens (signature, Gatekeeper, libraries).
 CHECK=$(mktemp -d)
 for a in $ASSETS; do cp "$a" "$CHECK/"; done
+# SHA256SUMS: every download's checksum, in the form `shasum -a 256 -c SHA256SUMS` reads (made last: nothing
+# changes a download after this).
+(cd "$CHECK" && shasum -a 256 * > "$OLDPWD/dist/SHA256SUMS")
+ASSETS="$ASSETS dist/SHA256SUMS"
+cp dist/SHA256SUMS "$CHECK/"
 if ! bash scripts/check-downloads.sh "$CHECK"; then
   rm -rf "$CHECK"
   echo "The downloads didn't pass scripts/check-downloads.sh: nothing published." >&2

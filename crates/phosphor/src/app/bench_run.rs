@@ -358,6 +358,7 @@ impl PhosphorApp {
         // What a `--keys` run left: the window's title (Edited), a question still waiting, the show's state.
         let showing = self.state.output.lock().map_or(0, |m| m.values().filter(|o| o.open).count());
         let (asking, layers, blackout) = (crate::ui::asking(ctx, "show_guard"), self.state.comp.layers.len(), self.state.comp.blackout_on);
+        println!("SHORTCUT_KEYS {}", crate::menu::keys::to_setting());
         println!("BENCH_STATE title=\"{}\" asking={asking} layers={layers} outputs_open={showing} blackout={blackout}", self.title);
         drop(core);
         self.bench = None;
@@ -1062,6 +1063,11 @@ impl PhosphorApp {
                 let layers: Vec<String> = self.state.comp.layers.iter().map(|l| format!("{}[{}]", l.name, l.effects.iter().map(|e| e.effect.as_str()).collect::<Vec<_>>().join(","))).collect();
                 let master: Vec<&str> = self.state.comp.master_effects.iter().map(|e| e.effect.as_str()).collect();
                 println!("QUICK {name}: layers={layers:?} master={master:?} outputs={outs:?} notice={:?}", self.state.notice);
+                continue;
+            }
+            if name == "shortcutkeys" {
+                self.keys_window.open = true;
+                println!("QUICK shortcutkeys: the Keyboard Shortcuts window is open");
                 continue;
             }
             if name == "panels" {
