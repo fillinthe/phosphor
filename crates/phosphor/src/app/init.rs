@@ -594,6 +594,7 @@ impl PhosphorApp {
             let n = "No graphics card driver was found, so the picture is drawn by the processor and will be very slow. Install the driver for this computer's graphics card, then restart Phosphor.";
             log::warn!(target: "phosphor::gpu", "{n}");
             app.state.notice = Some(n.into());
+            app.heartbeat.slow = true;
         }
         // (PHOSPHOR_NOTICE = a message to show in the bar, for pictures of it.)
         if app.bench.is_some() && let Ok(n) = std::env::var("PHOSPHOR_NOTICE") {

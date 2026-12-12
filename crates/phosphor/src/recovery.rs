@@ -100,6 +100,19 @@ fn stale_locks(dir: &std::path::Path, held: impl Fn(&std::path::Path) -> bool) -
 /// Seconds without a heartbeat (while the watchdog itself was awake) before Phosphor counts as frozen.
 const FROZEN_AFTER: f64 = 20.0;
 
+/// The same for a Phosphor that draws on the processor (no graphics card driver: about a frame a second, some taking
+/// many seconds). Ended after 20 s, it was restarted four times in half an hour and each restart was as slow (report
+/// 2026-12-12, Windows' Basic Render Driver); it only counts as frozen after two minutes.
+const FROZEN_AFTER_SLOW: f64 = 120.0;
+
+/// The heartbeat's last word when the picture is drawn by the processor.
+const SLOW_MARK: &str = ", slow drawing";
+
+/// How long this Phosphor may go without a heartbeat, from what its last one said.
+fn frozen_after(last_beat: Option<&str>) -> f64 {
+    if last_beat.is_some_and(|b| beat_state(b).ends_with(SLOW_MARK)) { FROZEN_AFTER_SLOW } else { FROZEN_AFTER }
+}
+
 /// Written once a second by the render loop (which keeps running even when the window is
 /// hidden); the watchdog restarts Phosphor if it stops.
 #[derive(Default)]
@@ -110,6 +123,8 @@ pub struct Heartbeat {
     /// written with each beat, so when drawing stops the watchdog can say what the window was doing.
     pub window: [Option<bool>; 4],
     pub outputs: usize,
+    /// The picture is drawn by the processor: the watchdog waits longer before it calls a stall a freeze.
+    pub slow: bool,
 }
 
 impl Heartbeat {
@@ -134,7 +149,8 @@ impl Heartbeat {
             None => "?",
         };
         let [m, foc, occ, full] = self.window;
-        format!("window minimized={} focused={} occluded={} fullscreen={}, {} outputs open", f(m), f(foc), f(occ), f(full), self.outputs)
+        let slow = if self.slow { SLOW_MARK } else { "" };
+        format!("window minimized={} focused={} occluded={} fullscreen={}, {} outputs open{slow}", f(m), f(foc), f(occ), f(full), self.outputs)
     }
 }
 
@@ -466,7 +482,8 @@ pub fn run_watchdog(pid: u32) {
                     stale = 0.0;
                 }
             }
-            if stale < FROZEN_AFTER {
+            let frozen_after = frozen_after(last_beat.as_deref());
+            if stale < frozen_after {
                 continue;
             }
             // Frozen: write down where it's stuck (for the report), then end it so it can be reopened with the last
@@ -486,14 +503,14 @@ pub fn run_watchdog(pid: u32) {
                     if !noted_idle {
                         noted_idle = true;
                         let last = last_beat.as_deref().map(beat_state).filter(|s| !s.is_empty()).map_or(String::new(), |s| format!(" (last frame: {s})"));
-                        log_line(&format!("[{}] no frames for {FROZEN_AFTER} s, but not stuck (waiting for events): left running{last}\n", unix_now()));
+                        log_line(&format!("[{}] no frames for {frozen_after} s, but not stuck (waiting for events): left running{last}\n", unix_now()));
                     }
                     stale = 0.0;
                     continue;
                 }
                 Verdict::LookAgain => {
                     let why = stuck.as_ref().err().map_or("", |e| e.as_str());
-                    log_line(&format!("[{}] no frames for {FROZEN_AFTER} s and couldn't see where ({why}): looking again in {FROZEN_AFTER} s\n", unix_now()));
+                    log_line(&format!("[{}] no frames for {frozen_after} s and couldn't see where ({why}): looking again in {frozen_after} s\n", unix_now()));
                     looked_blind = true;
                     stale = 0.0;
                     continue;
@@ -515,7 +532,7 @@ pub fn run_watchdog(pid: u32) {
                     .create(true)
                     .append(true)
                     .open(log)
-                    .and_then(|mut f| std::io::Write::write_all(&mut f, format!("[{}] froze (no heartbeat for {FROZEN_AFTER} s); restarted by the watchdog{at}\n", unix_now()).as_bytes()));
+                    .and_then(|mut f| std::io::Write::write_all(&mut f, format!("[{}] froze (no heartbeat for {frozen_after} s); restarted by the watchdog{at}\n", unix_now()).as_bytes()));
             }
             kill_process(pid);
             std::thread::sleep(std::time::Duration::from_millis(500));
@@ -1048,6 +1065,14 @@ mod tests {
         let line = format!("7 {}", hb.state());
         assert_eq!(super::beat_state(&line), "window minimized=yes focused=no occluded=? fullscreen=no, 2 outputs open");
         assert_eq!(super::beat_state("7"), "", "an old heartbeat says nothing more");
+        // A Phosphor drawing on the processor says so, and is given two minutes before it counts as frozen.
+        let slow = super::Heartbeat { slow: true, ..Default::default() };
+        let said = format!("3 {}", slow.state());
+        assert!(said.len() <= super::BEAT_LEN, "the slow heartbeat still fits its file");
+        assert_eq!(super::frozen_after(Some(&format!("{said:<160}"))), super::FROZEN_AFTER_SLOW);
+        assert_eq!(super::frozen_after(Some(&line)), super::FROZEN_AFTER);
+        assert_eq!(super::frozen_after(Some("7")), super::FROZEN_AFTER);
+        assert_eq!(super::frozen_after(None), super::FROZEN_AFTER);
     }
 
     #[test]
